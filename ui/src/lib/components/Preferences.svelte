@@ -103,7 +103,7 @@
 	];
 
 	const defaultPref: { [key: string]: any } = {
-		version: 5.8,
+		version: 5.9,
 		loadParentInfo: false,
 		loadUpstreamTargets: false,
 		stripFieldsOnCleanCopy: ["created_at", "updated_at", "id", "service", "route", "consumer", "protocols", "enabled", "instance_name"],
@@ -113,8 +113,11 @@
 		useNewSearch: false,
 		useFuzzySearch: false,
 		useEphemeralGetRequestsCache: true,
+		showCacheIndicator: true,
 		sortSearchedItemsDuringPaginationProcess: false,
 		showDeleteAllButton: false,
+		showBulkUpdateButton: false,
+		showManualSortButton: false,
 		paginationRequestsDelayMs: 0,
 		enumerateEntities: false,
 		expandSubEntitiesByDefault: true,
@@ -136,12 +139,12 @@
 		}
 		if (!prefObject.version || prefObject.version < defaultPref.version) {
 			for (const key of Object.keys(prefObject)) {
-				if (!defaultPref[key]) {
+				if (!(key in defaultPref)) {
 					prefObject[key] = undefined;
 				}
 			}
 			for (const key of Object.keys(defaultPref)) {
-				if (!prefObject[key] || typeof prefObject[key] != typeof defaultPref[key]) {
+				if (typeof prefObject[key] != typeof defaultPref[key]) {
 					prefObject[key] = defaultPref[key];
 				}
 			}

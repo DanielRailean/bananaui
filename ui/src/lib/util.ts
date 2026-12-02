@@ -123,20 +123,22 @@ export function setLocalStorageConfig(config: IConfig) {
 	const confStr = localStorage.setItem(LOCALSTORAGE_CONFIG_KEY, JSON.stringify(config));
 }
 
-let pluginMap: { [key: string]: number } | undefined = undefined
-export async function getPluginPriorityMap(): Promise<{ [key: string]: number }> {
-	if (pluginMap) {
-		return pluginMap
+let pluginMap: Promise<{ [key: string]: number }> | undefined = undefined
+export function getPluginPriorityMap(): Promise<{ [key: string]: number }> {
+	if (!pluginMap) {
+		pluginMap = loadPluginPriorityMap()
+		pluginMap.catch(() => { pluginMap = undefined })
 	}
+	return pluginMap
+}
+
+async function loadPluginPriorityMap(): Promise<{ [key: string]: number }> {
 	const res = await (await apiService()).getInfo();
-	let infoRaw = res.data;
+	if (!res.ok) throw new Error(`root request failed: ${res.code}`)
 	const pluginsMap: { [key: string]: number } = {}
-	let plugArr = Object.entries(infoRaw?.plugins.available_on_server ?? {})
-		.sort((a, b) => b[1].priority - a[1].priority)
-	for (const plugin of plugArr) {
-		pluginsMap[plugin[0]] = plugin[1].priority
+	for (const [name, plugin] of Object.entries(res.data?.plugins.available_on_server ?? {})) {
+		pluginsMap[name] = plugin.priority
 	}
-	pluginMap = pluginsMap
 	return pluginsMap
 }
 

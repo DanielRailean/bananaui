@@ -167,11 +167,34 @@
 		<div class="mb-8">
 			<AnchorHeading id="bulk-update">Bulk Update</AnchorHeading>
 			<p class="text-sm leading-relaxed">
+				Hidden by default. Enable via Preferences → <code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">showBulkUpdateButton</code>.
 				In any entity list, click <strong>"Bulk update"</strong> to open a JSON editor.
 				Write a JSON patch (e.g. <code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">{'{"tags": ["production"]}'}</code>)
 				and click <strong>"apply"</strong>. The patch is applied to all <strong>currently filtered</strong> entities —
 				use the search filter first to scope which entities are updated.
 			</p>
+			<p class="text-sm leading-relaxed mt-2">
+				<strong>Rollback:</strong> the pre-update state is downloaded as JSON,
+				usable later via <strong>"Restore from file"</strong>. Each entity is PUT back only if its
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">updated_at</code> still matches the bulk update result; otherwise skipped.
+				Small race window: a change made between the check and the restore is overwritten.
+			</p>
+			<p class="text-sm leading-relaxed mt-2">
+				<strong>Restore file format:</strong> <code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">before</code> and
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">after</code> hold plain Kong API entity bodies;
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">before[i]</code> and
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">after[i]</code> are the same entity (same
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">id</code>).
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">after</code> is the Kong response to the update.
+				Only successfully updated entities are included. The file must be restored from the list of the same
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">type</code>.
+			</p>
+			<pre class="text-xs mt-2 p-3 rounded dark:bg-stone-800 bg-gray-200 overflow-x-auto">{`{
+  "type": "services",
+  "created": "2026-12-02T13:30:00.000Z",
+  "before": [{ "id": "…", "name": "svc-a", "tags": [], … }],
+  "after":  [{ "id": "…", "name": "svc-a", "tags": ["production"], … }]
+}`}</pre>
 		</div>
 
 		<div>

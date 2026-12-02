@@ -9,7 +9,7 @@
 	import { addToast, confirmToast, errorToast, infoToast } from '$lib/toastStore';
 	import { FloppyDiskAltOutline, LinkOutline, PaletteOutline } from 'flowbite-svelte-icons';
 	import { base } from '$app/paths';
-	import { delay } from '$lib/util';
+	import { delay, getPluginPriorityMap } from '$lib/util';
 	import { get } from 'svelte/store';
 	import { preferences } from '$lib/stores';
 	import { page } from '$app/stores';
@@ -79,19 +79,10 @@
 			postPath = atob(path);
 		}
 		if (entity.name == 'plugins') {
-			const res = await (await apiService()).getInfo();
-			if (res.ok && res.data) {
-				pluginSelect = Object.entries(res.data.plugins.available_on_server)
-					.sort((a, b) => {
-						return b[1].priority - a[1].priority;
-					})
-					.map((i) => {
-						return {
-							name: `${i[0]} - ${i[1].priority}`,
-							value: i[0]
-						};
-					});
-			}
+			const priorities = await getPluginPriorityMap().catch(() => ({} as { [key: string]: number }));
+			pluginSelect = Object.entries(priorities)
+				.sort((a, b) => b[1] - a[1])
+				.map(([name, priority]) => ({ name: `${name} - ${priority}`, value: name }));
 		}
 		const res = await (await apiService()).schema(entity.name);
 		if (res.ok && res.data) {

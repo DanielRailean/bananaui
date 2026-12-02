@@ -167,10 +167,10 @@
 	// this is to handle initial store event
 	function updateEventOnTrigger(v: any[]) {
 		console.log(`page update requested by data change items no: ${v.length}`);
-		updateEvent('data change');
+		updateEvent('data change', get(preferences.sortSearchedItemsDuringPaginationProcess));
 	}
 
-	function updateEvent(caller = '') {
+	function updateEvent(caller = '', sortResults = true) {
 		console.log(`update called by '${caller}'`);
 		if (!isMounted) {
 			console.log('not mounted yet, skipping update');
@@ -184,10 +184,7 @@
 		sortAscending.set(params.get('sortAscending') === 'true');
 
 		debounce = DateTime.now().toUnixInteger();
-		search();
-		if (get(preferences.sortSearchedItemsDuringPaginationProcess)) {
-			sort(filteredData, `update event ${type}`);
-		}
+		search(sortResults);
 		resetPagination();
 		calculatePagination();
 		updateDisplayedFields();
@@ -338,9 +335,9 @@
 	// []
 	// }
 
-	function search() {
+	function search(sortResults = true) {
+		sort(get(dataRaw), `search ${type}`);
 		if (searchText.length == 0) {
-			sort(get(dataRaw), `search ${type}`);
 			filteredData = $dataRaw.map((i: any): FilteredEntity => {
 				if (i.enabled != undefined) {
 					i.enabledWritable = writable(i.enabled);
@@ -349,6 +346,10 @@
 			});
 		} else {
 			filteredData = doSearch(searchText, $dataRaw, get(useFuzzySearch));
+			// OR groups are concatenated, so the merged result can be out of order
+			if (sortResults) {
+				sort(filteredData, `search result ${type}`);
+			}
 		}
 		resetPagination();
 		calculatePagination();
@@ -395,11 +396,21 @@
 		}
 	}
 
+	// before[i] and after[i] are the same entity, both plain Kong API bodies
+	interface IBulkRestore {
+		type: string;
+		created: string;
+		before: Record<string, any>[];
+		after: Record<string, any>[];
+	}
+	let restoreFileInput: HTMLInputElement;
+
 	async function applyBulkUpdate() {
 		if (!formatBulkJson()) return;
 		bulkUpdateOpened = false;
 		const updateBody = JSON.parse(json);
 		const total = filteredData.length;
+		const restore: IBulkRestore = { type, created: new Date().toISOString(), before: [], after: [] };
 		for (let i = 0; i < total; i++) {
 			const element = filteredData[i];
 			const res = await (await apiService()).updateRecord(type, element.id, updateBody);
@@ -407,11 +418,82 @@
 				errorToast(`[${i + 1}/${total}] Failed to update ${element.name ?? element.id} (HTTP ${res.code}): ${res.err}`, false, 3500, { request: updateBody, response: res.errTyped ?? res.err });
 			} else {
 				infoToast(`[${i + 1}/${total}] Updated ${element.name ?? element.id}`, false, { before: element, after: res.data });
+				// drop UI-only fields so the snapshot can be PUT back as-is
+				const { enabledWritable, targets, ...before } = element;
+				restore.before.push(before);
+				restore.after.push(res.data);
 			}
 		}
 		infoToast(`Bulk update complete: ${total} ${type}`);
+		if (restore.before.length > 0) downloadRestoreFile(restore);
 		clearCache(type);
 		dispatch('refresh');
+	}
+
+	function downloadRestoreFile(restore: IBulkRestore) {
+		const blob = new Blob([JSON.stringify(restore, undefined, 2)], { type: 'application/json' });
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = `bulk-restore-${restore.type}-${restore.created.replace(/[:.]/g, '-')}.json`;
+		a.click();
+		URL.revokeObjectURL(a.href);
+	}
+
+	async function restoreBulkUpdate(restore: IBulkRestore) {
+		if (restore?.type !== type || !Array.isArray(restore.before) || restore.before.length !== restore.after?.length) {
+			errorToast(`Invalid restore file for ${type} (file type: ${restore?.type ?? 'unknown'})`);
+			return;
+		}
+		const ok = await confirm({
+			title: 'Restore bulk update',
+			message: `Restore ${restore.before.length} ${type} to their state before the bulk update of ${restore.created}?\nEntities changed since are skipped.\n${JSON.stringify(
+				restore.before.map((e) => e.name ?? e.id)
+			)}`,
+			variant: 'warning',
+			confirmText: 'Restore'
+		});
+		if (!ok) {
+			infoToast('Restore cancelled');
+			return;
+		}
+		const api = await apiService();
+		const total = restore.before.length;
+		for (let i = 0; i < total; i++) {
+			const before = restore.before[i];
+			const after = restore.after[i];
+			const label = `[${i + 1}/${total}] ${before.name ?? before.id}`;
+			clearCache(before.id);
+			const current = await api.findRecord<any>(type, before.id);
+			if (!current.ok) {
+				errorToast(`${label}: failed to load current state (HTTP ${current.code}): ${current.err}`);
+				continue;
+			}
+			if (before.id !== after?.id || current.data?.updated_at !== after.updated_at) {
+				errorToast(`${label}: skipped, changed since the bulk update`, false, 3500, { saved: after, current: current.data });
+				continue;
+			}
+			const { created_at, updated_at, ...body } = before;
+			const res = await api.updateRecord(type, before.id, body, '', 'PUT');
+			if (!res.ok) {
+				errorToast(`${label}: failed to restore (HTTP ${res.code}): ${res.err}`, false, 3500, { request: body, response: res.errTyped ?? res.err });
+			} else {
+				infoToast(`${label}: restored`, false, { before: current.data, after: res.data });
+			}
+		}
+		infoToast(`Restore complete: ${total} ${type}`);
+		clearCache(type);
+		dispatch('refresh');
+	}
+
+	async function restoreFromFile() {
+		const file = restoreFileInput.files?.[0];
+		restoreFileInput.value = '';
+		if (!file) return;
+		try {
+			await restoreBulkUpdate(JSON.parse(await file.text()));
+		} catch (err: any) {
+			errorToast(`Invalid restore file: ${err.message}`);
+		}
 	}
 	let bulkUpdateOpened = false;
 
@@ -500,7 +582,7 @@
 		<div class="flex flex-row w-full justify-between items-center {compact ? '' : 'pb-2'}">
 			<div class="flex flex-row items-center gap-2 px-4 {compact ? 'hidden' : ''}">
 				<select
-					title="chose the field used to sort the items"
+					title="Field to sort by"
 					class="input-field max-w-48 cursor-pointer"
 					bind:value={sortByField}
 					on:change={() => {
@@ -514,35 +596,40 @@
 						>
 					{/each}
 				</select>
-				<div class="h-10 flex items-center glass px-3 rounded-xl">
-					<Toggle
-						isChecked={sortAscending}
-						labelLeft="Z->A"
-						labelRight="A->Z"
-						title={'Controls the sort direction, either ascending or descending'}
-						on:change={() => {
-							sortAscending.set(!$sortAscending);
-							updateSearchParamWithDebounce.flush({
-								sortAscending: JSON.stringify(get(sortAscending))
-							});
-							updateEvent('toggle sort direction');
-						}}
-					/>
-				</div>
 				<button
-					title="sort entities now"
+					title="Current sort order. Click to reverse"
 					on:click={() => {
-						sort(filteredData, `user requested sort`);
-						filteredData = filteredData;
-						infoToast('Sorted');
+						sortAscending.set(!$sortAscending);
+						updateSearchParamWithDebounce.flush({
+							sortAscending: JSON.stringify(get(sortAscending))
+						});
+						updateEvent('toggle sort direction');
 					}}
 					class="btn-glass"
 				>
 					<OrderedListOutline class="m-1" />
-					Sort
+					{#if ['created_at', 'updated_at', 'last_seen'].includes(sortByField)}
+						{$sortAscending ? 'old->new' : 'new->old'}
+					{:else if typeof filteredData[0]?.[sortByField] === 'number'}
+						{$sortAscending ? '1->9' : '9->1'}
+					{:else}
+						{$sortAscending ? 'A->Z' : 'Z->A'}
+					{/if}
 				</button>
+				{#if get(preferences.showManualSortButton)}
+					<button
+						title="Re-sort the list now"
+						on:click={() => {
+							updateEvent('user requested sort');
+							infoToast('Sorted');
+						}}
+						class="btn-glass"
+					>
+						Sort now
+					</button>
+				{/if}
 				<button
-					title="copies all entities as JSON (sorted).&#13;Double click for YAML, single click for JSON"
+					title="Copy all filtered entities (sorted).&#13;Click for JSON, double-click for YAML"
 					on:click={() => {
 						debouncedCopyAllConfirm('json');
 					}}
@@ -552,11 +639,11 @@
 					class="btn-glass"
 				>
 					<FileCopyOutline class="m-1" />
-					Copy all
+					Copy
 				</button>
 				{#if get(preferences.showDeleteAllButton)}
 					<button
-						title="deletes currently filtered entites"
+						title="Delete all filtered entities"
 						class="btn-danger"
 						on:click={async () => {
 							const conf = await confirm({
@@ -626,9 +713,10 @@
 						DELETE ALL
 					</button>
 				{/if}
+				{#if get(preferences.showBulkUpdateButton)}
 				<button
 					class="btn-glass"
-					title="will update the entire list of entities with a given PATCH body. Sends a PATCH HTTP request"
+					title="PATCH all filtered entities with a JSON body"
 					on:click={() => {
 						if (json.length == 0) {
 							json = JSON.stringify(
@@ -647,10 +735,11 @@
 					<CaretDownOutline class="" />
 					Bulk update</button
 				>
+				{/if}
 				<div class="flex items-center glass h-10 px-3 rounded-xl">
 					<Toggle
 						isChecked={loadParentName}
-						title={'Loads parent entity name if enabled'}
+						title={'Show parent entity names instead of ids'}
 						on:change={async () => {
 							loadParentName.set(!get(loadParentName));
 						}}
@@ -661,7 +750,7 @@
 					<div class="flex items-center glass h-10 px-3 rounded-xl">
 						<Toggle
 							isChecked={loadTargets}
-							title={'Loads targets of all upstreams; included on copy'}
+							title={'Load targets of all upstreams; included on copy'}
 							on:change={() => {
 								loadTargets.set(!get(loadTargets));
 								if (!get(loadTargets)) removeUpstreamTargets();
@@ -684,7 +773,7 @@
 				{#if nested && Object.values(nested).some((c) => c.length > 0) && expandByDefault}
 					<button
 						class="btn-glass"
-						title="expand/collapse sub-entities of all rows (saved as preference)"
+						title="Expand/collapse sub-entities of all rows (saved as preference)"
 						on:click={(e) => keepInPlace(e.currentTarget, () => expandByDefault.set(!$expandByDefault))}
 					>
 						{$expandByDefault ? 'Collapse all' : 'Expand all'}
@@ -728,9 +817,9 @@
 			{/if}
 		</div>
 		{#if bulkUpdateOpened}
-			<div class="pt-2 dark:bg-stone-800">
+			<div class="mx-4 mb-3 rounded-xl border border-[var(--glass-border)] overflow-hidden">
 				<div
-					class="editor dark:bg-[#1E2021] w-full line-numbers {bulkUpdateOpened
+					class="editor w-full line-numbers {bulkUpdateOpened
 						? 'grid'
 						: 'hidden'}"
 				>
@@ -751,15 +840,15 @@
 						}}
 					></textarea>
 				</div>
-				<div class="flex flex-row gap-2 py-3 px-4">
+				<div class="flex flex-row gap-2 py-3 px-4 border-t border-[var(--glass-border)]">
 					<button
 						class="btn-accent"
-						title="format and validate JSON"
+						title="Format and validate JSON"
 						on:click={() => formatBulkJson()}
 					>Format</button>
 					<button
 						class="btn-success"
-						title="apply bulk update"
+						title="Apply bulk update to all filtered entities"
 						on:click={async () => {
 							let ok = await confirm({
 								title: 'Bulk update',
@@ -774,8 +863,20 @@
 							} else {
 								infoToast('Bulk update cancelled');
 							}
-						}}>apply</button
+						}}>Apply</button
 					>
+					<button
+						class="btn-glass"
+						title="Restore entities from a bulk update restore file"
+						on:click={() => restoreFileInput.click()}>Restore from file</button
+					>
+					<input
+						type="file"
+						accept=".json,application/json"
+						class="hidden"
+						bind:this={restoreFileInput}
+						on:change={restoreFromFile}
+					/>
 				</div>
 			</div>
 		{/if}
@@ -820,7 +921,7 @@
 								{#if nested?.[item.id]?.length}
 									<button
 										class="btn-icon h-8 w-8"
-										title={isExpanded(item.id) ? 'collapse' : 'expand sub-entities'}
+										title={isExpanded(item.id) ? 'Collapse sub-entities' : 'Expand sub-entities'}
 										aria-expanded={isExpanded(item.id)}
 										on:click|stopPropagation={(e) => {
 											const open = !isExpanded(item.id);
@@ -832,7 +933,7 @@
 								{/if}
 								<button
 									class="btn-icon h-8 w-8"
-									title={'copy (single click for JSON, double click for YAML)'}
+									title={'Copy. Click for JSON, double-click for YAML'}
 									on:click|stopPropagation={() => {
 										debouncedCopy('json', item);
 									}}
@@ -845,14 +946,14 @@
 								<a
 									href="{base}/entity?type={type}&id={item.id}&prefix={pathPrefix}"
 									class="btn-icon h-8 w-8 inline-flex items-center justify-center"
-									title="open"
+									title="Open"
 									on:click|stopPropagation|preventDefault={() => goto(`${base}/entity?type=${type}&id=${item.id}&prefix=${pathPrefix}`)}
 								>
 									<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
 								</a>
 								<button
 									class="btn-icon h-8 w-8 text-[var(--danger)]"
-									title="delete"
+									title="Delete"
 									on:click|stopPropagation={async () =>
 										await deleteEntity(entity?.name ?? '', item.id, item.name ?? item.id)}
 								>
@@ -874,8 +975,8 @@
 												? compact ? 'font-normal' : 'text-[16px] font-extralight'
 												: ''}"
 											title={field == 'name'
-												? `open ${item.name ?? ''} (${item.id})`
-												: `double-click to copy '${field}'\n${JSON.stringify(
+												? `Open ${item.name ?? ''} (${item.id})`
+												: `Double-click to copy '${field}'\n${JSON.stringify(
 														item[field],
 														undefined,
 														2
@@ -897,7 +998,7 @@
 													<div on:click|stopPropagation role="button" tabindex="0">
 														<Toggle
 															isChecked={writable(item[field])}
-															title={`click to ${item[field] ? 'disable' : 'enable'} ${
+															title={`Click to ${item[field] ? 'disable' : 'enable'} ${
 																item.name ?? item.id
 															}`}
 															on:change={async () => {
@@ -918,7 +1019,7 @@
 												<!-- svelte-ignore a11y-no-static-element-interactions -->
 												<div
 													class="px-2 py-1 m-2 dark:shadow-slate-800 shadow rounded"
-													title="go to {parentInfoCache[item[field].id] ?? field} ({item[field].id})"
+													title="Go to {parentInfoCache[item[field].id] ?? field} ({item[field].id})"
 												>
 													<a
 														class="w-full"

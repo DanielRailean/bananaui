@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { PaletteOutline, FloppyDiskAltOutline } from 'flowbite-svelte-icons';
 	import { addToast, errorToast, infoToast } from '$lib/toastStore';
+	import { confirm } from '$lib/confirmStore';
 	import { tick } from 'svelte';
 	import { get } from 'svelte/store';
 	import Toggle from '$lib/components/Toggle.svelte';
@@ -15,7 +16,9 @@
 				{ key: 'enumerateEntities', label: 'Enumerate entities', description: 'Show row numbers in tables' },
 				{ key: 'expandSubEntitiesByDefault', label: 'Expand sub-entities', description: 'Expand nested rows (e.g. targets) by default' },
 				{ key: 'showPluginOrder', label: 'Show plugin order', description: 'Show plugin execution order on entity pages' },
-				{ key: 'showDeleteAllButton', label: 'Show "Delete all" button', description: 'Allow deleting all filtered entities at once' }
+				{ key: 'showDeleteAllButton', label: 'Show "Delete all" button', description: 'Allow deleting all filtered entities at once' },
+				{ key: 'showBulkUpdateButton', label: 'Show "Bulk update" button', description: 'Allow patching all filtered entities at once' },
+				{ key: 'showManualSortButton', label: 'Show "Sort now" button', description: 'Manually re-sort the list; it is already sorted on every change' }
 			]
 		},
 		{
@@ -24,6 +27,7 @@
 				{ key: 'loadParentInfo', label: 'Load parent names', description: 'Resolve parent entity names instead of showing ids' },
 				{ key: 'loadUpstreamTargets', label: 'Load upstream targets', description: 'Load targets of all upstreams in the list; included on copy' },
 				{ key: 'useEphemeralGetRequestsCache', label: 'Cache GET requests', description: 'Briefly cache API responses to reduce requests' },
+				{ key: 'showCacheIndicator', label: 'Show cache indicator', description: 'Show cached GET responses in the top bar' },
 				{ key: 'paginationSizeApi', label: 'API page size', description: 'Entities fetched per API request', min: 1 },
 				{ key: 'paginationRequestsDelayMs', label: 'Delay between pages (ms)', description: 'Wait time between paginated API requests', min: 0 }
 			]
@@ -100,6 +104,13 @@
 		(globalThis as any).Prism.highlightElement(editorSyntax);
 	}
 
+	async function resetPreferences() {
+		const ok = await confirm({ title: 'Reset preferences?', message: 'All preferences, including entity definitions, revert to defaults.', confirmText: 'Reset' });
+		if (!ok) return;
+		localStorage.removeItem('preferences');
+		location.reload();
+	}
+
 	function save() {
 		try {
 			JSON.parse(json);
@@ -120,9 +131,12 @@
 		<h1 class="text-2xl font-semibold">Preferences</h1>
 		<p class="text-sm text-[var(--text-secondary)]">Changes save automatically to browser storage.</p>
 	</div>
-	<button class="btn-glass" on:click={toggleJson}>
-		{showJson ? 'Hide JSON' : 'Edit as JSON'}
-	</button>
+	<div class="flex items-center gap-2">
+		<button class="btn-glass" on:click={resetPreferences}>Reset to defaults</button>
+		<button class="btn-glass" on:click={toggleJson}>
+			{showJson ? 'Hide JSON' : 'Edit as JSON'}
+		</button>
+	</div>
 </div>
 
 {#if !showJson}

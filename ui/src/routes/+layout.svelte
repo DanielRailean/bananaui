@@ -12,6 +12,7 @@
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import Breadcrumb from '$lib/components/Breadcrumb.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
+	import CacheIndicator from '$lib/components/CacheIndicator.svelte';
 	import FaviconBadge from '$lib/components/FaviconBadge.svelte';
 	import { base } from '$app/paths';
 
@@ -52,6 +53,7 @@
 						class="text-xs text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] px-2 py-1 rounded-lg border border-[var(--glass-border)] font-mono transition-colors"
 						on:click={() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true })); }}
 					>⌘K</button>
+					<CacheIndicator />
 					<NotificationBell />
 				</div>
 			</div>

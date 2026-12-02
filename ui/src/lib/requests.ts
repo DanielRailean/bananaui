@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
-import { get } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { authReady, config, preferences, userToken } from './stores';
-import { addToast, errorToast, infoToast } from './toastStore';
+import { addToast, errorToast, infoToast, markSessionExpired } from './toastStore';
 import { delay } from './util';
 import { type IEntityBase, type IPaginationRes } from './types';
 import type { IRootRes, IResCreateError, ISchemaRes, IPluginConfig } from './responseTypes';
@@ -39,6 +39,30 @@ export type ResWrapped<T, E> = {
 };
 
 export let cacheMap: { [key: string]: any } = {}
+const cachedAt: { [key: string]: number } = {}
+const cachedSize: { [key: string]: number } = {}
+
+export type CacheEntry = { key: string; cachedAt: number; count: number; size: number }
+export const cacheEntries = writable<CacheEntry[]>([])
+
+function publishCache() {
+	cacheEntries.set(
+		Object.keys(cacheMap)
+			.filter((key) => cacheMap[key])
+			.map((key) => {
+				const data = cacheMap[key].data
+				return { key, cachedAt: cachedAt[key], count: Array.isArray(data?.data) ? data.data.length : 1, size: cachedSize[key] }
+			})
+	)
+}
+
+export function setCache(key: string, res: ResWrapped<any, any>) {
+	cacheMap[key] = res
+	cachedAt[key] = Date.now()
+	// rough estimate: JS strings are UTF-16, 2 bytes per char
+	cachedSize[key] = (JSON.stringify(res.data)?.length ?? 0) * 2
+	publishCache()
+}
 
 export function clearCache(cacheKeyContains?: string) {
 	if (cacheKeyContains) {
@@ -48,9 +72,10 @@ export function clearCache(cacheKeyContains?: string) {
 				console.log(`cleared cache key ${key}`)
 			}
 		}
-		return
+	} else {
+		cacheMap = {}
 	}
-	cacheMap = {}
+	publishCache()
 }
 
 async function requestWithResponseBodyCached<ResType, ErrType = void>(
@@ -63,6 +88,7 @@ async function requestWithResponseBodyCached<ResType, ErrType = void>(
 ): Promise<ResWrapped<ResType, ErrType>> {
 	if (clearOldCache) {
 		cacheMap[cacheKey ?? url] = undefined
+		publishCache()
 	}
 	if (method == 'GET' && get(preferences.useEphemeralGetRequestsCache)) {
 		if (cacheMap[cacheKey ?? url]) {
@@ -71,7 +97,7 @@ async function requestWithResponseBodyCached<ResType, ErrType = void>(
 		}
 		const res = await requestWithResponseBody(url, method, body, headers)
 		if (res.ok) {
-			cacheMap[cacheKey ?? url] = res
+			setCache(cacheKey ?? url, res)
 			return res as ResWrapped<ResType, ErrType>
 		}
 	}
@@ -86,8 +112,9 @@ function redirectToLoginOnce() {
 	const { pathname, search } = window.location;
 	if (pathname.includes('/login')) return;
 	sessionStorage.setItem(loginRedirectKey, '1');
+	markSessionExpired();
 	userToken.set(undefined);
-	goto(`${base}/login?auto=true&source=${btoa(pathname + search)}`);
+	goto(`${base}/login?auto=true&expired=true&source=${btoa(pathname + search)}`);
 }
 
 async function requestWithResponseBody<ResType, ErrType = void>(
@@ -210,8 +237,8 @@ class ApiService {
 		);
 	}
 
-	async updateRecord<T = any>(entity: string, id: string, data: Record<string, unknown>, pathPrefix: string = '') {
-		const res = await requestWithResponseBody<T>(`${this.endpoint}${pathPrefix}/${entity}/${id}`, 'PATCH', data, this.headers);
+	async updateRecord<T = any>(entity: string, id: string, data: Record<string, unknown>, pathPrefix: string = '', method: 'PATCH' | 'PUT' = 'PATCH') {
+		const res = await requestWithResponseBody<T>(`${this.endpoint}${pathPrefix}/${entity}/${id}`, method, data, this.headers);
 		if (res.ok) {
 			clearCache(entity)
 		}
