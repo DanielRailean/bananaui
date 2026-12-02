@@ -501,7 +501,7 @@
 		<div class="flex flex-row w-full justify-between items-center {compact ? '' : 'pb-2'}">
 			<div class="flex flex-row items-center gap-2 px-4 {compact ? 'hidden' : ''}">
 				<select
-					title="chose the field used to sort the items"
+					title="Field to sort by"
 					class="input-field max-w-48 cursor-pointer"
 					bind:value={sortByField}
 					on:change={() => {
@@ -537,7 +537,7 @@
 				</button>
 				{#if get(preferences.showManualSortButton)}
 					<button
-						title="sort entities now"
+						title="Re-sort the list now"
 						on:click={() => {
 							updateEvent('user requested sort');
 							infoToast('Sorted');
@@ -548,7 +548,7 @@
 					</button>
 				{/if}
 				<button
-					title="Copies all entities in the list (sorted).&#13;Double click for YAML, single click for JSON"
+					title="Copy all filtered entities (sorted).&#13;Click for JSON, double-click for YAML"
 					on:click={() => {
 						debouncedCopyAllConfirm('json');
 					}}
@@ -562,7 +562,7 @@
 				</button>
 				{#if get(preferences.showDeleteAllButton)}
 					<button
-						title="deletes currently filtered entites"
+						title="Delete all filtered entities"
 						class="btn-danger"
 						on:click={async () => {
 							const conf = await confirm({
@@ -635,7 +635,7 @@
 				{#if get(preferences.showBulkUpdateButton)}
 				<button
 					class="btn-glass"
-					title="will update the entire list of entities with a given PATCH body. Sends a PATCH HTTP request"
+					title="PATCH all filtered entities with a JSON body"
 					on:click={() => {
 						if (json.length == 0) {
 							json = JSON.stringify(
@@ -658,7 +658,7 @@
 				<div class="flex items-center glass h-10 px-3 rounded-xl">
 					<Toggle
 						isChecked={loadParentName}
-						title={'Loads parent entity name if enabled'}
+						title={'Show parent entity names instead of ids'}
 						on:change={async () => {
 							loadParentName.set(!get(loadParentName));
 						}}
@@ -669,7 +669,7 @@
 					<div class="flex items-center glass h-10 px-3 rounded-xl">
 						<Toggle
 							isChecked={loadTargets}
-							title={'Loads targets of all upstreams; included on copy'}
+							title={'Load targets of all upstreams; included on copy'}
 							on:change={() => {
 								loadTargets.set(!get(loadTargets));
 								if (!get(loadTargets)) removeUpstreamTargets();
@@ -692,7 +692,7 @@
 				{#if nested && Object.values(nested).some((c) => c.length > 0) && expandByDefault}
 					<button
 						class="btn-glass"
-						title="expand/collapse sub-entities of all rows (saved as preference)"
+						title="Expand/collapse sub-entities of all rows (saved as preference)"
 						on:click={(e) => keepInPlace(e.currentTarget, () => expandByDefault.set(!$expandByDefault))}
 					>
 						{$expandByDefault ? 'Collapse all' : 'Expand all'}
@@ -762,12 +762,12 @@
 				<div class="flex flex-row gap-2 py-3 px-4">
 					<button
 						class="btn-accent"
-						title="format and validate JSON"
+						title="Format and validate JSON"
 						on:click={() => formatBulkJson()}
 					>Format</button>
 					<button
 						class="btn-success"
-						title="apply bulk update"
+						title="Apply bulk update to all filtered entities"
 						on:click={async () => {
 							let ok = await confirm({
 								title: 'Bulk update',
@@ -828,7 +828,7 @@
 								{#if nested?.[item.id]?.length}
 									<button
 										class="btn-icon h-8 w-8"
-										title={isExpanded(item.id) ? 'collapse' : 'expand sub-entities'}
+										title={isExpanded(item.id) ? 'Collapse sub-entities' : 'Expand sub-entities'}
 										aria-expanded={isExpanded(item.id)}
 										on:click|stopPropagation={(e) => {
 											const open = !isExpanded(item.id);
@@ -840,7 +840,7 @@
 								{/if}
 								<button
 									class="btn-icon h-8 w-8"
-									title={'copy (single click for JSON, double click for YAML)'}
+									title={'Copy. Click for JSON, double-click for YAML'}
 									on:click|stopPropagation={() => {
 										debouncedCopy('json', item);
 									}}
@@ -853,14 +853,14 @@
 								<a
 									href="{base}/entity?type={type}&id={item.id}&prefix={pathPrefix}"
 									class="btn-icon h-8 w-8 inline-flex items-center justify-center"
-									title="open"
+									title="Open"
 									on:click|stopPropagation|preventDefault={() => goto(`${base}/entity?type=${type}&id=${item.id}&prefix=${pathPrefix}`)}
 								>
 									<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
 								</a>
 								<button
 									class="btn-icon h-8 w-8 text-[var(--danger)]"
-									title="delete"
+									title="Delete"
 									on:click|stopPropagation={async () =>
 										await deleteEntity(entity?.name ?? '', item.id, item.name ?? item.id)}
 								>
@@ -882,8 +882,8 @@
 												? compact ? 'font-normal' : 'text-[16px] font-extralight'
 												: ''}"
 											title={field == 'name'
-												? `open ${item.name ?? ''} (${item.id})`
-												: `double-click to copy '${field}'\n${JSON.stringify(
+												? `Open ${item.name ?? ''} (${item.id})`
+												: `Double-click to copy '${field}'\n${JSON.stringify(
 														item[field],
 														undefined,
 														2
@@ -905,7 +905,7 @@
 													<div on:click|stopPropagation role="button" tabindex="0">
 														<Toggle
 															isChecked={writable(item[field])}
-															title={`click to ${item[field] ? 'disable' : 'enable'} ${
+															title={`Click to ${item[field] ? 'disable' : 'enable'} ${
 																item.name ?? item.id
 															}`}
 															on:change={async () => {
@@ -926,7 +926,7 @@
 												<!-- svelte-ignore a11y-no-static-element-interactions -->
 												<div
 													class="px-2 py-1 m-2 dark:shadow-slate-800 shadow rounded"
-													title="go to {parentInfoCache[item[field].id] ?? field} ({item[field].id})"
+													title="Go to {parentInfoCache[item[field].id] ?? field} ({item[field].id})"
 												>
 													<a
 														class="w-full"
