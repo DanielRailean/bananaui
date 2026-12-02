@@ -173,6 +173,12 @@
 				and click <strong>"apply"</strong>. The patch is applied to all <strong>currently filtered</strong> entities —
 				use the search filter first to scope which entities are updated.
 			</p>
+			<p class="text-sm leading-relaxed mt-2">
+				<strong>Rollback:</strong> the pre-update state is downloaded as JSON,
+				usable later via <strong>"Restore from file"</strong>. Each entity is PUT back only if its
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">updated_at</code> still matches the bulk update result; otherwise skipped.
+				Small race window: a change made between the check and the restore is overwritten.
+			</p>
 		</div>
 
 		<div>

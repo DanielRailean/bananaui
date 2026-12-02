@@ -237,8 +237,8 @@ class ApiService {
 		);
 	}
 
-	async updateRecord<T = any>(entity: string, id: string, data: Record<string, unknown>, pathPrefix: string = '') {
-		const res = await requestWithResponseBody<T>(`${this.endpoint}${pathPrefix}/${entity}/${id}`, 'PATCH', data, this.headers);
+	async updateRecord<T = any>(entity: string, id: string, data: Record<string, unknown>, pathPrefix: string = '', method: 'PATCH' | 'PUT' = 'PATCH') {
+		const res = await requestWithResponseBody<T>(`${this.endpoint}${pathPrefix}/${entity}/${id}`, method, data, this.headers);
 		if (res.ok) {
 			clearCache(entity)
 		}
