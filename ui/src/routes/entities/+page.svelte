@@ -19,6 +19,7 @@
 	let entity: string;
 	let kongEntity: IKongEntity | undefined;
 	let isMounted = false;
+	let loading = true;
 	let pathPrefix: string = '';
 
 	page.subscribe((val) => {
@@ -72,14 +73,17 @@
 		try {
 			kongEntity = get(preferences.kongEntities).find((i) => i.name == entity);
 			if (!kongEntity) {
+				loading = false;
 				return;
 			}
 			if (isRefresh) {
 				clearCache(kongEntity.apiPath);
 			}
+			loading = true;
 			let res = await (
 				await apiService()
 			).findAll<any>(kongEntity.apiPath, {}, pathPrefix, isRefresh);
+			loading = false;
 			if (!res.ok) {
 				errorToast(`Failed to load ${entity} (HTTP ${res.code}): ${res.err}`);
 				return;
@@ -117,6 +121,7 @@
 				prefetchSiblings(entity, loopStarted);
 			}
 		} catch (error: any) {
+			loading = false;
 			console.error(error);
 			if (error.message !== 'Failed to fetch' && error.message !== 'Config not available') {
 				addToast({ message: `Failed to load ${entity}${error.message ? `: ${error.message}` : ''}` });
@@ -153,12 +158,16 @@
 			</a>
 		</div>
 	</div>
-	<ArrayWrap
-		dataRaw={data}
-		type={entity}
-		entity={kongEntity}
-		on:refresh={async () => await load('array wrap requested refresh', true)}
-	></ArrayWrap>
+	{#if loading && $data.length === 0}
+		<Skeleton rows={8} columns={4} />
+	{:else}
+		<ArrayWrap
+			dataRaw={data}
+			type={entity}
+			entity={kongEntity}
+			on:refresh={async () => await load('array wrap requested refresh', true)}
+		></ArrayWrap>
+	{/if}
 {:else}
 	<Skeleton rows={8} columns={4} />
 {/if}
