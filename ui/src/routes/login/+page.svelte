@@ -6,6 +6,8 @@
 	import logo from '$lib/assets/favicon.png';
 
 	let source = '';
+	let expired = false;
+	let redirecting = false;
 
 	function getLoginUrl() {
 		const oidcConfig = $config?.config.oidc;
@@ -24,13 +26,17 @@
 		const searchParams = new URLSearchParams(window.location.search);
 		const sourceParam = searchParams.get('source');
 		const auto = searchParams.get('auto');
+		expired = searchParams.get('expired') === 'true';
 		if (sourceParam) {
 			source = sourceParam;
 		}
 		if ($config?.config.oidc?.autoLogin || auto === "true") {
+			redirecting = true;
 			await delay(staticConfig.autoLoginDelayMs);
 			if (!$userToken) {
 				tryLogin();
+			} else {
+				redirecting = false;
 			}
 		}
 	});
@@ -42,7 +48,15 @@
 		<h1 class="text-2xl font-semibold tracking-tight mb-1">
 			{staticConfig.name}
 		</h1>
-		<p class="text-sm text-[var(--text-secondary)] mb-8">Sign in to manage your gateway</p>
-		<button class="btn-accent w-full h-12 text-base rounded-xl justify-center" on:click={tryLogin}>SSO Login</button>
+		<p class="text-sm text-[var(--text-secondary)] mb-8">
+			{expired ? 'Your session has expired' : 'Sign in to manage your gateway'}
+		</p>
+		<button
+			class="btn-accent w-full h-12 text-base rounded-xl justify-center"
+			disabled={redirecting}
+			on:click={tryLogin}
+		>
+			{redirecting ? 'Redirecting to sign in…' : 'SSO Login'}
+		</button>
 	</div>
 </div>

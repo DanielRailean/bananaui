@@ -19,7 +19,15 @@ export function clearToasts(){
 	localStorage.setItem(storageKey, JSON.stringify(toastList));
 }
 
+// set on 401 redirect; in-flight requests failing afterwards are expected, not user-facing errors
+let sessionExpired = false;
+export const markSessionExpired = () => {
+	sessionExpired = true;
+	toasts.set([]);
+};
+
 export const addToast = (toast: IToast) => {
+	if (sessionExpired && (toast.type ?? 'error') === 'error') return;
 	// Create a unique ID so we can easily find/remove it
 	// if it is dismissible/has a timeout.
 	const id = Math.floor(Math.random() * 10000);

@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
 import { get } from 'svelte/store';
 import { authReady, config, preferences, userToken } from './stores';
-import { addToast, errorToast, infoToast } from './toastStore';
+import { addToast, errorToast, infoToast, markSessionExpired } from './toastStore';
 import { delay } from './util';
 import { type IEntityBase, type IPaginationRes } from './types';
 import type { IRootRes, IResCreateError, ISchemaRes, IPluginConfig } from './responseTypes';
@@ -86,8 +86,9 @@ function redirectToLoginOnce() {
 	const { pathname, search } = window.location;
 	if (pathname.includes('/login')) return;
 	sessionStorage.setItem(loginRedirectKey, '1');
+	markSessionExpired();
 	userToken.set(undefined);
-	goto(`${base}/login?auto=true&source=${btoa(pathname + search)}`);
+	goto(`${base}/login?auto=true&expired=true&source=${btoa(pathname + search)}`);
 }
 
 async function requestWithResponseBody<ResType, ErrType = void>(
