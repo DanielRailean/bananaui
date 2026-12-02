@@ -15,7 +15,9 @@
 				{ key: 'enumerateEntities', label: 'Enumerate entities', description: 'Show row numbers in tables' },
 				{ key: 'expandSubEntitiesByDefault', label: 'Expand sub-entities', description: 'Expand nested rows (e.g. targets) by default' },
 				{ key: 'showPluginOrder', label: 'Show plugin order', description: 'Show plugin execution order on entity pages' },
-				{ key: 'showDeleteAllButton', label: 'Show "Delete all" button', description: 'Allow deleting all filtered entities at once' }
+				{ key: 'showDeleteAllButton', label: 'Show "Delete all" button', description: 'Allow deleting all filtered entities at once' },
+				{ key: 'showBulkUpdateButton', label: 'Show "Bulk update" button', description: 'Allow patching all filtered entities at once' },
+				{ key: 'showManualSortButton', label: 'Show "Sort now" button', description: 'Manually re-sort the list; it is already sorted on every change' }
 			]
 		},
 		{

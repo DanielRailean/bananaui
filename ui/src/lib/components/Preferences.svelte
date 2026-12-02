@@ -103,7 +103,7 @@
 	];
 
 	const defaultPref: { [key: string]: any } = {
-		version: 5.8,
+		version: 5.9,
 		loadParentInfo: false,
 		loadUpstreamTargets: false,
 		stripFieldsOnCleanCopy: ["created_at", "updated_at", "id", "service", "route", "consumer", "protocols", "enabled", "instance_name"],
@@ -115,6 +115,8 @@
 		useEphemeralGetRequestsCache: true,
 		sortSearchedItemsDuringPaginationProcess: false,
 		showDeleteAllButton: false,
+		showBulkUpdateButton: false,
+		showManualSortButton: false,
 		paginationRequestsDelayMs: 0,
 		enumerateEntities: false,
 		expandSubEntitiesByDefault: true,

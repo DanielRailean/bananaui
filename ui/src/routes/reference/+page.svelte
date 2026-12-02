@@ -167,6 +167,7 @@
 		<div class="mb-8">
 			<AnchorHeading id="bulk-update">Bulk Update</AnchorHeading>
 			<p class="text-sm leading-relaxed">
+				Hidden by default. Enable via Preferences → <code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">showBulkUpdateButton</code>.
 				In any entity list, click <strong>"Bulk update"</strong> to open a JSON editor.
 				Write a JSON patch (e.g. <code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">{'{"tags": ["production"]}'}</code>)
 				and click <strong>"apply"</strong>. The patch is applied to all <strong>currently filtered</strong> entities —

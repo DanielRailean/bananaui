@@ -167,10 +167,10 @@
 	// this is to handle initial store event
 	function updateEventOnTrigger(v: any[]) {
 		console.log(`page update requested by data change items no: ${v.length}`);
-		updateEvent('data change');
+		updateEvent('data change', get(preferences.sortSearchedItemsDuringPaginationProcess));
 	}
 
-	function updateEvent(caller = '') {
+	function updateEvent(caller = '', sortResults = true) {
 		console.log(`update called by '${caller}'`);
 		if (!isMounted) {
 			console.log('not mounted yet, skipping update');
@@ -184,10 +184,7 @@
 		sortAscending.set(params.get('sortAscending') === 'true');
 
 		debounce = DateTime.now().toUnixInteger();
-		search();
-		if (get(preferences.sortSearchedItemsDuringPaginationProcess)) {
-			sort(filteredData, `update event ${type}`);
-		}
+		search(sortResults);
 		resetPagination();
 		calculatePagination();
 		updateDisplayedFields();
@@ -338,9 +335,9 @@
 	// []
 	// }
 
-	function search() {
+	function search(sortResults = true) {
+		sort(get(dataRaw), `search ${type}`);
 		if (searchText.length == 0) {
-			sort(get(dataRaw), `search ${type}`);
 			filteredData = $dataRaw.map((i: any): FilteredEntity => {
 				if (i.enabled != undefined) {
 					i.enabledWritable = writable(i.enabled);
@@ -349,6 +346,10 @@
 			});
 		} else {
 			filteredData = doSearch(searchText, $dataRaw, get(useFuzzySearch));
+			// OR groups are concatenated, so the merged result can be out of order
+			if (sortResults) {
+				sort(filteredData, `search result ${type}`);
+			}
 		}
 		resetPagination();
 		calculatePagination();
@@ -514,35 +515,40 @@
 						>
 					{/each}
 				</select>
-				<div class="h-10 flex items-center glass px-3 rounded-xl">
-					<Toggle
-						isChecked={sortAscending}
-						labelLeft="Z->A"
-						labelRight="A->Z"
-						title={'Controls the sort direction, either ascending or descending'}
-						on:change={() => {
-							sortAscending.set(!$sortAscending);
-							updateSearchParamWithDebounce.flush({
-								sortAscending: JSON.stringify(get(sortAscending))
-							});
-							updateEvent('toggle sort direction');
-						}}
-					/>
-				</div>
 				<button
-					title="sort entities now"
+					title="Current sort order. Click to reverse"
 					on:click={() => {
-						sort(filteredData, `user requested sort`);
-						filteredData = filteredData;
-						infoToast('Sorted');
+						sortAscending.set(!$sortAscending);
+						updateSearchParamWithDebounce.flush({
+							sortAscending: JSON.stringify(get(sortAscending))
+						});
+						updateEvent('toggle sort direction');
 					}}
 					class="btn-glass"
 				>
 					<OrderedListOutline class="m-1" />
-					Sort
+					{#if ['created_at', 'updated_at', 'last_seen'].includes(sortByField)}
+						{$sortAscending ? 'old->new' : 'new->old'}
+					{:else if typeof filteredData[0]?.[sortByField] === 'number'}
+						{$sortAscending ? '1->9' : '9->1'}
+					{:else}
+						{$sortAscending ? 'A->Z' : 'Z->A'}
+					{/if}
 				</button>
+				{#if get(preferences.showManualSortButton)}
+					<button
+						title="sort entities now"
+						on:click={() => {
+							updateEvent('user requested sort');
+							infoToast('Sorted');
+						}}
+						class="btn-glass"
+					>
+						Sort now
+					</button>
+				{/if}
 				<button
-					title="copies all entities as JSON (sorted).&#13;Double click for YAML, single click for JSON"
+					title="Copies all entities in the list (sorted).&#13;Double click for YAML, single click for JSON"
 					on:click={() => {
 						debouncedCopyAllConfirm('json');
 					}}
@@ -552,7 +558,7 @@
 					class="btn-glass"
 				>
 					<FileCopyOutline class="m-1" />
-					Copy all
+					Copy
 				</button>
 				{#if get(preferences.showDeleteAllButton)}
 					<button
@@ -626,6 +632,7 @@
 						DELETE ALL
 					</button>
 				{/if}
+				{#if get(preferences.showBulkUpdateButton)}
 				<button
 					class="btn-glass"
 					title="will update the entire list of entities with a given PATCH body. Sends a PATCH HTTP request"
@@ -647,6 +654,7 @@
 					<CaretDownOutline class="" />
 					Bulk update</button
 				>
+				{/if}
 				<div class="flex items-center glass h-10 px-3 rounded-xl">
 					<Toggle
 						isChecked={loadParentName}
