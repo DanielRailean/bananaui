@@ -1,5 +1,5 @@
 import { goto } from '$app/navigation';
-import { get } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { authReady, config, preferences, userToken } from './stores';
 import { addToast, errorToast, infoToast, markSessionExpired } from './toastStore';
 import { delay } from './util';
@@ -39,6 +39,30 @@ export type ResWrapped<T, E> = {
 };
 
 export let cacheMap: { [key: string]: any } = {}
+const cachedAt: { [key: string]: number } = {}
+const cachedSize: { [key: string]: number } = {}
+
+export type CacheEntry = { key: string; cachedAt: number; count: number; size: number }
+export const cacheEntries = writable<CacheEntry[]>([])
+
+function publishCache() {
+	cacheEntries.set(
+		Object.keys(cacheMap)
+			.filter((key) => cacheMap[key])
+			.map((key) => {
+				const data = cacheMap[key].data
+				return { key, cachedAt: cachedAt[key], count: Array.isArray(data?.data) ? data.data.length : 1, size: cachedSize[key] }
+			})
+	)
+}
+
+export function setCache(key: string, res: ResWrapped<any, any>) {
+	cacheMap[key] = res
+	cachedAt[key] = Date.now()
+	// rough estimate: JS strings are UTF-16, 2 bytes per char
+	cachedSize[key] = (JSON.stringify(res.data)?.length ?? 0) * 2
+	publishCache()
+}
 
 export function clearCache(cacheKeyContains?: string) {
 	if (cacheKeyContains) {
@@ -48,9 +72,10 @@ export function clearCache(cacheKeyContains?: string) {
 				console.log(`cleared cache key ${key}`)
 			}
 		}
-		return
+	} else {
+		cacheMap = {}
 	}
-	cacheMap = {}
+	publishCache()
 }
 
 async function requestWithResponseBodyCached<ResType, ErrType = void>(
@@ -63,6 +88,7 @@ async function requestWithResponseBodyCached<ResType, ErrType = void>(
 ): Promise<ResWrapped<ResType, ErrType>> {
 	if (clearOldCache) {
 		cacheMap[cacheKey ?? url] = undefined
+		publishCache()
 	}
 	if (method == 'GET' && get(preferences.useEphemeralGetRequestsCache)) {
 		if (cacheMap[cacheKey ?? url]) {
@@ -71,7 +97,7 @@ async function requestWithResponseBodyCached<ResType, ErrType = void>(
 		}
 		const res = await requestWithResponseBody(url, method, body, headers)
 		if (res.ok) {
-			cacheMap[cacheKey ?? url] = res
+			setCache(cacheKey ?? url, res)
 			return res as ResWrapped<ResType, ErrType>
 		}
 	}
