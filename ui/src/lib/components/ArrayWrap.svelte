@@ -30,6 +30,7 @@
 
 	let loadParentName = preferences?.loadParentInfo;
 	let useFuzzySearch = preferences?.useFuzzySearch;
+	const loadTargets = preferences?.loadUpstreamTargets;
 	const dispatch = createEventDispatcher();
 
 	export let dataRaw: Writable<ITooggleableEntityMaybe[]>;
@@ -222,6 +223,35 @@
 	}
 
 	dataRaw.subscribe(updateEventOnTrigger);
+
+	// targets are attached to each upstream so copy/copy all include them
+	let targetsProgress: { done: number; total: number } | undefined;
+	async function loadUpstreamTargets(upstreams: any[]) {
+		infoToast(`Loading targets for ${upstreams.length} upstreams`);
+		targetsProgress = { done: 0, total: upstreams.length };
+		let failed = 0;
+		for (const upstream of upstreams) {
+			const res = await (await apiService()).findAll('targets', {}, `/upstreams/${upstream.id}`);
+			targetsProgress = { done: targetsProgress.done + 1, total: upstreams.length };
+			if (!res.ok) {
+				failed++;
+				errorToast(`Failed to load targets for ${upstream.name ?? upstream.id} (HTTP ${res.code})`);
+				continue;
+			}
+			upstream.targets = res.data?.data ?? [];
+		}
+		infoToast(`Loaded targets for ${upstreams.length - failed}/${upstreams.length} upstreams`);
+		targetsProgress = undefined;
+		filteredData = filteredData;
+	}
+
+	function removeUpstreamTargets() {
+		$dataRaw.forEach((upstream: any) => delete upstream.targets);
+		filteredData = filteredData;
+	}
+
+	$: if (isMounted && type === 'upstreams' && !compact && loadTargets && $loadTargets && $dataRaw?.length)
+		loadUpstreamTargets($dataRaw);
 
 	onMount(() => {
 		isMounted = true;
@@ -627,6 +657,30 @@
 						labelRight="Load parent"
 					/>
 				</div>
+				{#if type === 'upstreams' && loadTargets}
+					<div class="flex items-center glass h-10 px-3 rounded-xl">
+						<Toggle
+							isChecked={loadTargets}
+							title={'Loads targets of all upstreams; included on copy'}
+							on:change={() => {
+								loadTargets.set(!get(loadTargets));
+								if (!get(loadTargets)) removeUpstreamTargets();
+							}}
+							labelRight="Load targets"
+						/>
+						{#if targetsProgress}
+							<span class="ml-2 text-xs tabular-nums text-[var(--text-secondary)]">
+								{targetsProgress.done}/{targetsProgress.total}
+							</span>
+							<div class="ml-2 h-1.5 w-20 rounded-full bg-[var(--text-tertiary)]/30 overflow-hidden">
+								<div
+									class="h-full bg-[var(--accent)] transition-all duration-150"
+									style="width: {(targetsProgress.done / targetsProgress.total) * 100}%"
+								></div>
+							</div>
+						{/if}
+					</div>
+				{/if}
 				{#if nested && Object.values(nested).some((c) => c.length > 0) && expandByDefault}
 					<button
 						class="btn-glass"
