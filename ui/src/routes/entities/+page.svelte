@@ -5,7 +5,7 @@
 	import { staticConfig } from '$lib/config';
 	import ArrayWrap from '$lib/components/ArrayWrap.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
-	import { apiService, cacheMap, clearCache, type ResWrapped } from '$lib/requests';
+	import { apiService, clearCache, setCache, type ResWrapped } from '$lib/requests';
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import { capitalizeFirstLetter, delay } from '$lib/util';
@@ -111,7 +111,7 @@
 						ok: true,
 						data: dp
 					};
-					cacheMap[`/dataplanes/${dp.id}`] = res;
+					setCache(`/dataplanes/${dp.id}`, res);
 				}
 			}
 			if (isRefresh) {

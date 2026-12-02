@@ -113,6 +113,7 @@
 		useNewSearch: false,
 		useFuzzySearch: false,
 		useEphemeralGetRequestsCache: true,
+		showCacheIndicator: true,
 		sortSearchedItemsDuringPaginationProcess: false,
 		showDeleteAllButton: false,
 		showBulkUpdateButton: false,
@@ -138,12 +139,12 @@
 		}
 		if (!prefObject.version || prefObject.version < defaultPref.version) {
 			for (const key of Object.keys(prefObject)) {
-				if (!defaultPref[key]) {
+				if (!(key in defaultPref)) {
 					prefObject[key] = undefined;
 				}
 			}
 			for (const key of Object.keys(defaultPref)) {
-				if (!prefObject[key] || typeof prefObject[key] != typeof defaultPref[key]) {
+				if (typeof prefObject[key] != typeof defaultPref[key]) {
 					prefObject[key] = defaultPref[key];
 				}
 			}
