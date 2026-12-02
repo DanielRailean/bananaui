@@ -17,7 +17,8 @@
 
 	async function checkCookieAuth(appConfigRef: any, source: 'local' | 'remote' = 'local') {
 		try {
-			const ok = await fetch(`${appConfigRef.kongApi.endpoint}`);
+			// root (/) is slow; any small authenticated endpoint proves the session
+			const ok = await fetch(`${appConfigRef.kongApi.endpoint}/services?size=1`);
 			if (!ok.ok) {
 				triggerLogin(appConfigRef, source);
 			}

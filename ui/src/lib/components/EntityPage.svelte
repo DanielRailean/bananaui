@@ -96,11 +96,10 @@
 
 	let isMounted = false;
 
-	let info: any;
-
 	onMount(async () => {
 		isMounted = true;
-		info = await getPluginPriorityMap();
+		// warm up in background; awaited only where plugins get sorted
+		getPluginPriorityMap().catch(() => {});
 		await load();
 	});
 
@@ -184,6 +183,7 @@
 				relevantPlugins = [...plugins, ...relevantPlugins];
 			}
 
+			const info = await getPluginPriorityMap().catch(() => ({} as { [key: string]: number }));
 			relevantPlugins.sort((b, a) => {
 				return info[a.name] - info[b.name];
 			});
