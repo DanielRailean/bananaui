@@ -396,16 +396,12 @@
 		}
 	}
 
-	interface IBulkRestoreItem {
-		id: string;
-		name?: string;
-		updated_at: number;
-		before: Record<string, unknown>;
-	}
+	// before[i] and after[i] are the same entity, both plain Kong API bodies
 	interface IBulkRestore {
 		type: string;
 		created: string;
-		items: IBulkRestoreItem[];
+		before: Record<string, any>[];
+		after: Record<string, any>[];
 	}
 	let restoreFileInput: HTMLInputElement;
 
@@ -414,7 +410,7 @@
 		bulkUpdateOpened = false;
 		const updateBody = JSON.parse(json);
 		const total = filteredData.length;
-		const restoreItems: IBulkRestoreItem[] = [];
+		const restore: IBulkRestore = { type, created: new Date().toISOString(), before: [], after: [] };
 		for (let i = 0; i < total; i++) {
 			const element = filteredData[i];
 			const res = await (await apiService()).updateRecord(type, element.id, updateBody);
@@ -424,11 +420,12 @@
 				infoToast(`[${i + 1}/${total}] Updated ${element.name ?? element.id}`, false, { before: element, after: res.data });
 				// drop UI-only fields so the snapshot can be PUT back as-is
 				const { enabledWritable, targets, ...before } = element;
-				restoreItems.push({ id: element.id, name: element.name, updated_at: res.data?.updated_at, before });
+				restore.before.push(before);
+				restore.after.push(res.data);
 			}
 		}
 		infoToast(`Bulk update complete: ${total} ${type}`);
-		if (restoreItems.length > 0) downloadRestoreFile({ type, created: new Date().toISOString(), items: restoreItems });
+		if (restore.before.length > 0) downloadRestoreFile(restore);
 		clearCache(type);
 		dispatch('refresh');
 	}
@@ -443,14 +440,14 @@
 	}
 
 	async function restoreBulkUpdate(restore: IBulkRestore) {
-		if (restore?.type !== type || !Array.isArray(restore.items)) {
+		if (restore?.type !== type || !Array.isArray(restore.before) || restore.before.length !== restore.after?.length) {
 			errorToast(`Invalid restore file for ${type} (file type: ${restore?.type ?? 'unknown'})`);
 			return;
 		}
 		const ok = await confirm({
 			title: 'Restore bulk update',
-			message: `Restore ${restore.items.length} ${type} to their state before the bulk update of ${restore.created}?\nEntities changed since are skipped.\n${JSON.stringify(
-				restore.items.map((i) => i.name ?? i.id)
+			message: `Restore ${restore.before.length} ${type} to their state before the bulk update of ${restore.created}?\nEntities changed since are skipped.\n${JSON.stringify(
+				restore.before.map((e) => e.name ?? e.id)
 			)}`,
 			variant: 'warning',
 			confirmText: 'Restore'
@@ -460,22 +457,23 @@
 			return;
 		}
 		const api = await apiService();
-		const total = restore.items.length;
+		const total = restore.before.length;
 		for (let i = 0; i < total; i++) {
-			const item = restore.items[i];
-			const label = `[${i + 1}/${total}] ${item.name ?? item.id}`;
-			clearCache(item.id);
-			const current = await api.findRecord<any>(type, item.id);
+			const before = restore.before[i];
+			const after = restore.after[i];
+			const label = `[${i + 1}/${total}] ${before.name ?? before.id}`;
+			clearCache(before.id);
+			const current = await api.findRecord<any>(type, before.id);
 			if (!current.ok) {
 				errorToast(`${label}: failed to load current state (HTTP ${current.code}): ${current.err}`);
 				continue;
 			}
-			if (current.data?.updated_at !== item.updated_at) {
-				errorToast(`${label}: skipped, changed since the bulk update`, false, 3500, { saved: item.updated_at, current: current.data?.updated_at });
+			if (before.id !== after?.id || current.data?.updated_at !== after.updated_at) {
+				errorToast(`${label}: skipped, changed since the bulk update`, false, 3500, { saved: after, current: current.data });
 				continue;
 			}
-			const { created_at, updated_at, ...body } = item.before;
-			const res = await api.updateRecord(type, item.id, body, '', 'PUT');
+			const { created_at, updated_at, ...body } = before;
+			const res = await api.updateRecord(type, before.id, body, '', 'PUT');
 			if (!res.ok) {
 				errorToast(`${label}: failed to restore (HTTP ${res.code}): ${res.err}`, false, 3500, { request: body, response: res.errTyped ?? res.err });
 			} else {

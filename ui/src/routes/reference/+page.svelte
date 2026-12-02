@@ -179,6 +179,22 @@
 				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">updated_at</code> still matches the bulk update result; otherwise skipped.
 				Small race window: a change made between the check and the restore is overwritten.
 			</p>
+			<p class="text-sm leading-relaxed mt-2">
+				<strong>Restore file format:</strong> <code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">before</code> and
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">after</code> hold plain Kong API entity bodies;
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">before[i]</code> and
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">after[i]</code> are the same entity (same
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">id</code>).
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">after</code> is the Kong response to the update.
+				Only successfully updated entities are included. The file must be restored from the list of the same
+				<code class="dark:bg-stone-800 bg-gray-200 px-1.5 py-0.5 rounded">type</code>.
+			</p>
+			<pre class="text-xs mt-2 p-3 rounded dark:bg-stone-800 bg-gray-200 overflow-x-auto">{`{
+  "type": "services",
+  "created": "2026-12-02T13:30:00.000Z",
+  "before": [{ "id": "…", "name": "svc-a", "tags": [], … }],
+  "after":  [{ "id": "…", "name": "svc-a", "tags": ["production"], … }]
+}`}</pre>
 		</div>
 
 		<div>
