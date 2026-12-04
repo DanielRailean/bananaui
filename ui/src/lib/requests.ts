@@ -249,16 +249,16 @@ class ApiService {
 		if (entity == "services") {
 			const routes = await (await apiService()).findAll("routes", {}, `/services/${id}`);
 			if (!routes.ok) {
-				errorToast(`Failed to load routes for service ${id}`);
+				errorToast(`Failed to load routes for service ${id}`, true);
 				return routes
 			}
 			for (const element of routes.data?.data ?? []) {
 				const routeDelete = await this.deleteRecord("routes", element.id)
 				if (!routeDelete.ok) {
-					errorToast(`Failed to delete route ${element.id}: ${routeDelete.err}`)
+					errorToast(`Failed to delete route ${element.id}: ${routeDelete.err}`, true)
 					clearCache(id)
 				} else {
-					infoToast(`Route ${element.name ?? element.id} deleted`, false, element)
+					infoToast(`Route ${element.name ?? element.id} deleted`, true, element)
 				}
 			}
 			clearCache('routes')

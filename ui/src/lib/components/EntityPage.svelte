@@ -88,7 +88,7 @@
 			result.push(ent);
 			const res = await (await apiService()).findAll(found.name, {}, `/${parentType}/${parentId}`);
 			if (!res.ok) {
-				errorToast(`Failed to load ${found.name} (HTTP ${res.code})`);
+				errorToast(`Failed to load ${found.name} (HTTP ${res.code})`, true);
 				continue;
 			}
 			const items = (res.data?.data as any[]) ?? [];
@@ -142,7 +142,7 @@
 			data = undefined;
 			const res = await (await apiService()).findRecord(entityType, id, pathPrefix);
 			if (!res.ok) {
-				errorToast(`Failed to load ${entityType} ${id} (HTTP ${res.code})`);
+				errorToast(`Failed to load ${entityType} ${id} (HTTP ${res.code})`, true);
 				await goto(`${base}/entities?type=services`);
 			}
 			data = res.data;
@@ -226,9 +226,9 @@
 		}
 		const res = await (await apiService()).deleteRecord(type, id, pathPrefix);
 		if (!res.ok) {
-			errorToast(`Failed to delete ${entityType} ${data?.name ?? id} (HTTP ${res.code}): ${res.err}`);
+			errorToast(`Failed to delete ${entityType} ${data?.name ?? id} (HTTP ${res.code}): ${res.err}`, true);
 		} else {
-			confirmToast(`Deleted ${entityType} ${data?.name ?? id}`, false, data);
+			confirmToast(`Deleted ${entityType} ${data?.name ?? id}`, true, data);
 			goto(`${base}/entities?type=${entityType}&prefix=${pathPrefix}`);
 		}
 	}
@@ -267,12 +267,13 @@
 			errorToast(
 				(`Failed to update ${entityType} ${data?.name ?? id} (HTTP ${res.code}): ` + ((res.errTyped as any)?.message ?? res.err)) as string,
 				true,
+				true,
 				15000,
 				{ request: JSON.parse(json), response: res.errTyped ?? res.err }
 			);
 			return;
 		} else {
-			confirmToast(`Updated ${entityType} ${data?.name ?? id}`, false, {
+			confirmToast(`Updated ${entityType} ${data?.name ?? id}`, true, {
 				changes: changedFields,
 				after: res.data
 			});

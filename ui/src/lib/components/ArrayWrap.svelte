@@ -243,7 +243,7 @@
 			targetsProgress = { done: targetsProgress.done + 1, total: upstreams.length };
 			if (!res.ok) {
 				failed++;
-				errorToast(`Failed to load targets for ${upstream.name ?? upstream.id} (HTTP ${res.code})`);
+				errorToast(`Failed to load targets for ${upstream.name ?? upstream.id} (HTTP ${res.code})`, true);
 				continue;
 			}
 			upstream.targets = res.data?.data ?? [];
@@ -272,7 +272,7 @@
 		).updateRecord<ITooggleableEntityMaybe>(type, id, { enabled: newEnabledValue });
 		if (res.ok) {
 			dispatch('refresh');
-			confirmToast(`${newEnabledValue ? 'Enabled' : 'Disabled'} ${type} ${(res.data as any)?.name ?? id}`, false, res.data);
+			confirmToast(`${newEnabledValue ? 'Enabled' : 'Disabled'} ${type} ${(res.data as any)?.name ?? id}`, true, res.data);
 		}
 		return res;
 	}
@@ -289,9 +289,9 @@
 		}
 		const res = await (await apiService()).deleteRecord(type, id, pathPrefix);
 		if (!res.ok) {
-			errorToast(`Failed to delete ${type} ${id} (HTTP ${res.code}): ${res.err}`);
+			errorToast(`Failed to delete ${type} ${id} (HTTP ${res.code}): ${res.err}`, true);
 		} else {
-			confirmToast(`Deleted ${type} ${id}`);
+			confirmToast(`Deleted ${type} ${id}`, true);
 		}
 		dispatch('refresh');
 	}
@@ -426,16 +426,16 @@
 			const element = filteredData[i];
 			const res = await (await apiService()).updateRecord(type, element.id, updateBody);
 			if (!res.ok) {
-				errorToast(`[${i + 1}/${total}] Failed to update ${element.name ?? element.id} (HTTP ${res.code}): ${res.err}`, false, 3500, { request: updateBody, response: res.errTyped ?? res.err });
+				errorToast(`[${i + 1}/${total}] Failed to update ${element.name ?? element.id} (HTTP ${res.code}): ${res.err}`, true, false, 3500, { request: updateBody, response: res.errTyped ?? res.err });
 			} else {
-				infoToast(`[${i + 1}/${total}] Updated ${element.name ?? element.id}`, false, { before: element, after: res.data });
+				infoToast(`[${i + 1}/${total}] Updated ${element.name ?? element.id}`, true, { before: element, after: res.data });
 				// drop UI-only fields so the snapshot can be PUT back as-is
 				const { enabledWritable, targets, ...before } = element;
 				restore.before.push(before);
 				restore.after.push(res.data);
 			}
 		}
-		infoToast(`Bulk update complete: ${total} ${type}`);
+		infoToast(`Bulk update complete: ${total} ${type}`, true);
 		if (restore.before.length > 0) downloadRestoreFile(restore);
 		clearCache(type);
 		dispatch('refresh');
@@ -476,22 +476,22 @@
 			clearCache(before.id);
 			const current = await api.findRecord<any>(type, before.id);
 			if (!current.ok) {
-				errorToast(`${label}: failed to load current state (HTTP ${current.code}): ${current.err}`);
+				errorToast(`${label}: failed to load current state (HTTP ${current.code}): ${current.err}`, true);
 				continue;
 			}
 			if (before.id !== after?.id || current.data?.updated_at !== after.updated_at) {
-				errorToast(`${label}: skipped, changed since the bulk update`, false, 3500, { saved: after, current: current.data });
+				errorToast(`${label}: skipped, changed since the bulk update`, true, false, 3500, { saved: after, current: current.data });
 				continue;
 			}
 			const { created_at, updated_at, ...body } = before;
 			const res = await api.updateRecord(type, before.id, body, '', 'PUT');
 			if (!res.ok) {
-				errorToast(`${label}: failed to restore (HTTP ${res.code}): ${res.err}`, false, 3500, { request: body, response: res.errTyped ?? res.err });
+				errorToast(`${label}: failed to restore (HTTP ${res.code}): ${res.err}`, true, false, 3500, { request: body, response: res.errTyped ?? res.err });
 			} else {
-				infoToast(`${label}: restored`, false, { before: current.data, after: res.data });
+				infoToast(`${label}: restored`, true, { before: current.data, after: res.data });
 			}
 		}
-		infoToast(`Restore complete: ${total} ${type}`);
+		infoToast(`Restore complete: ${total} ${type}`, true);
 		clearCache(type);
 		dispatch('refresh');
 	}
@@ -706,16 +706,16 @@
 										`Deleted ${type} ${entity.name ?? entity.id} (${
 											filteredData.length - filteredData.indexOf(entity) - 1
 										} remaining)`,
-										false,
+										true,
 										entity
 									);
 								} else {
-									errorToast(`Failed to delete ${type} ${entity.name ?? entity.id} (HTTP ${res.code}): ${res.err ?? 'unknown error'}`);
+									errorToast(`Failed to delete ${type} ${entity.name ?? entity.id} (HTTP ${res.code}): ${res.err ?? 'unknown error'}`, true);
 									break;
 								}
 							}
 							if (anyDeleted) {
-								infoToast('Bulk delete complete; refreshing the list');
+								infoToast('Bulk delete complete; refreshing the list', true);
 								dispatch('refresh');
 							}
 						}}

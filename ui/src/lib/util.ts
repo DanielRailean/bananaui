@@ -22,7 +22,7 @@ export async function getParentInfo(fieldType: string, id: string): Promise<stri
 	parentInfoCache[id] = '-1';
 	const res = await (await apiService()).findRecord<any>(fieldType + 's', id);
 	if (!res.ok) {
-		errorToast(`Failed to load ${fieldType} ${id} (HTTP ${res.code})`);
+		errorToast(`Failed to load ${fieldType} ${id} (HTTP ${res.code})`, true);
 		throw new Error('failed to load');
 	}
 	if (res.data.paths && res.data.paths.length > 0) {
@@ -36,7 +36,7 @@ export async function getParentInfo(fieldType: string, id: string): Promise<stri
 async function findAllOrToast(entity: string, pathPrefix: string): Promise<any[]> {
 	const res = await (await apiService()).findAll<any>(entity, {}, pathPrefix);
 	if (!res.ok) {
-		errorToast(`Failed to load ${pathPrefix}/${entity} (HTTP ${res.code})`);
+		errorToast(`Failed to load ${pathPrefix}/${entity} (HTTP ${res.code})`, true);
 		return [];
 	}
 	// cached objects are shared with list views, which attach enabledWritable

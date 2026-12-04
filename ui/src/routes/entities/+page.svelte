@@ -85,7 +85,7 @@
 			).findAll<any>(kongEntity.apiPath, {}, pathPrefix, isRefresh);
 			loading = false;
 			if (!res.ok) {
-				errorToast(`Failed to load ${entity} (HTTP ${res.code}): ${res.err}`);
+				errorToast(`Failed to load ${entity} (HTTP ${res.code}): ${res.err}`, true);
 				return;
 			}
 			data.set(res.data.data);
@@ -124,7 +124,7 @@
 			loading = false;
 			console.error(error);
 			if (error.message !== 'Failed to fetch' && error.message !== 'Config not available') {
-				addToast({ message: `Failed to load ${entity}${error.message ? `: ${error.message}` : ''}` });
+				addToast({ message: `Failed to load ${entity}${error.message ? `: ${error.message}` : ''}`, record: true });
 			}
 		}
 	}

@@ -57,7 +57,7 @@
 	function writeConfig() {
 		localStorage.setItem(LOCALSTORAGE_CONFIG_KEY, editableConfig);
 		config.set({ config: JSON.parse(editableConfig), source: 'local' });
-		addToast({ message: 'Config saved', type: 'info' });
+		addToast({ message: 'Config saved', type: 'info', record: true });
 	}
 </script>
 

@@ -123,7 +123,7 @@
 		setPreferences(getPreferencesObject(JSON.parse(json)));
 		savePreferences();
 		prefs = preferences;
-		infoToast('Preferences saved');
+		infoToast('Preferences saved', true);
 	}
 </script>
 

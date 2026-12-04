@@ -154,6 +154,7 @@
 				message: (`Failed to create ${type} under ${prefix} (HTTP ${res.code}): ` +
 					((res.errTyped as any)?.message ?? res.err)) as string,
 				timeout: 15000,
+				record: true,
 				details: { request: data, response: res.errTyped ?? res.err }
 			});
 		}
@@ -235,6 +236,7 @@
 						message: (`Failed to create ${entity?.name} (HTTP ${res.code}): ` +
 							((res.errTyped as any)?.message ?? res.err)) as string,
 						timeout: 15000,
+						record: true,
 						details: { request: element, response: res.errTyped ?? res.err }
 					});
 					return;
@@ -246,13 +248,13 @@
 					}
 					clearCache(entity?.name);
 					if (!isArray) {
-						confirmToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, false, res.data);
+						confirmToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, true, res.data);
 						goto(`${base}/entity?type=${entity?.name}&id=${res.data.id}&prefix=${pathPrefix}`);
 					} else {
-						infoToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, false, res.data);
+						infoToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, true, res.data);
 					}
 				} else {
-					addToast({ message: 'Entity created, but the response did not include an ID' });
+					addToast({ message: 'Entity created, but the response did not include an ID', record: true });
 					return;
 				}
 			}
@@ -261,7 +263,7 @@
 			}
 		} catch (error: any) {
 			const err = error.response.data as any as Error;
-			addToast({ message: err.message });
+			addToast({ message: err.message, record: true });
 		} finally {
 			if (createProgress?.toastId !== undefined) {
 				dismissToast(createProgress.toastId);
@@ -278,7 +280,7 @@
 		if (res.ok && res.data) {
 			let configSchema = res.data.fields.find((i) => Object.entries(i)[0][0] == 'config');
 			if (!configSchema) {
-				addToast({ message: `Failed to load schema for ${selectedPluginName}` });
+				addToast({ message: `Failed to load schema for ${selectedPluginName}`, record: true });
 				return;
 			}
 			pluginSchema = {};
