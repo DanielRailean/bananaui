@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Link from './Link.svelte';
-	import { capitalizeFirstLetter, debouncedCall, delay, getParentInfo, parentInfoCache, writeToClipboard } from '$lib/util';
+	import { capitalizeFirstLetter, debouncedCall, delay, getParentInfo, parentInfoCache, withServiceSubEntities, writeToClipboard } from '$lib/util';
 	import GrandParentRef from './GrandParentRef.svelte';
 	import { goto } from '$app/navigation';
 	import { onDestroy, onMount, tick } from 'svelte';
@@ -93,7 +93,18 @@
 		intervalsIterable = intervalsIterable.slice(0, intervals);
 	}
 
-	function copyYamlOrJson(format: 'yaml' | 'json', data: any) {
+	async function copyYamlOrJson(format: 'yaml' | 'json', data: any) {
+		if (type === 'services' && get(preferences.copyServiceSubEntities)) {
+			if (Array.isArray(data)) {
+				const services = [];
+				for (const service of data) {
+					services.push(await withServiceSubEntities(service));
+				}
+				data = services;
+			} else {
+				data = await withServiceSubEntities(data);
+			}
+		}
 		if (Array.isArray(data)) {
 			data.forEach((el) => (el.enabledWritable = undefined));
 		}

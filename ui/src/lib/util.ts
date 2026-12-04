@@ -33,6 +33,24 @@ export async function getParentInfo(fieldType: string, id: string): Promise<stri
 	return parentInfoCache[id];
 }
 
+async function findAllOrToast(entity: string, pathPrefix: string): Promise<any[]> {
+	const res = await (await apiService()).findAll<any>(entity, {}, pathPrefix);
+	if (!res.ok) {
+		errorToast(`Failed to load ${pathPrefix}/${entity} (HTTP ${res.code})`);
+		return [];
+	}
+	return res.data?.data ?? [];
+}
+
+export async function withServiceSubEntities(service: any) {
+	const plugins = await findAllOrToast('plugins', `/services/${service.id}`);
+	const routes = await findAllOrToast('routes', `/services/${service.id}`);
+	for (const route of routes) {
+		route.plugins = await findAllOrToast('plugins', `/routes/${route.id}`);
+	}
+	return { ...service, plugins, routes };
+}
+
 const grandParentCache: { [id: string]: Promise<{ field: string; id: string } | undefined> } = {};
 
 export function getGrandParent(fieldType: string, id: string) {

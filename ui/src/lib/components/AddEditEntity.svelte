@@ -129,6 +129,48 @@
 		}
 	}
 
+	async function createOrToast(type: string, data: any, prefix: string) {
+		const res = await (await apiService()).createRecord(type, data, prefix);
+		if (!res.ok) {
+			addToast({
+				message: (`Failed to create ${type} under ${prefix} (HTTP ${res.code}): ` +
+					((res.errTyped as any)?.message ?? res.err)) as string,
+				timeout: 15000,
+				details: { request: data, response: res.errTyped ?? res.err }
+			});
+		}
+		return res;
+	}
+
+	// Kong sets the parent reference from the nested path, so copied service/route ids are replaced
+	async function createServiceSubEntities(serviceId: string, plugins: any[], routes: any[]) {
+		for (const plugin of plugins) {
+			const res = await createOrToast('plugins', plugin, `/services/${serviceId}`);
+			if (!res.ok) {
+				return false;
+			}
+		}
+		for (const route of routes) {
+			const routePlugins = route.plugins ?? [];
+			delete route.plugins;
+			const res = await createOrToast('routes', route, `/services/${serviceId}`);
+			if (!res.ok || !res.data?.id) {
+				return false;
+			}
+			for (const plugin of routePlugins) {
+				const pluginRes = await createOrToast('plugins', plugin, `/routes/${res.data.id}`);
+				if (!pluginRes.ok) {
+					return false;
+				}
+			}
+		}
+		if (plugins.length > 0 || routes.length > 0) {
+			clearCache('routes');
+			clearCache('plugins');
+		}
+		return true;
+	}
+
 	async function save() {
 		format(false);
 		try {
@@ -139,6 +181,14 @@
 				data = [data];
 			}
 			for (const element of data) {
+				let plugins: any[] = [];
+				let routes: any[] = [];
+				if (entity?.name === 'services') {
+					plugins = element.plugins ?? [];
+					routes = element.routes ?? [];
+					delete element.plugins;
+					delete element.routes;
+				}
 				if (postPath) {
 					res = await (
 						await apiService()
@@ -156,6 +206,10 @@
 					return;
 				}
 				if (res.data?.id) {
+					const subEntitiesOk = await createServiceSubEntities(res.data.id, plugins, routes);
+					if (!subEntitiesOk) {
+						return;
+					}
 					clearCache(entity?.name);
 					if (!isArray) {
 						confirmToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, false, res.data);

@@ -7,7 +7,7 @@
 	import { apiService, clearCache } from '$lib/requests';
 	import { goto } from '$app/navigation';
 	import { page, navigating, updated } from '$app/stores';
-	import { delay, capitalizeFirstLetter, getPluginPriorityMap, getPlugins, writeToClipboard } from '$lib/util';
+	import { delay, capitalizeFirstLetter, getPluginPriorityMap, getPlugins, withServiceSubEntities, writeToClipboard } from '$lib/util';
 	import { addToast, confirmToast, errorToast, infoToast } from '$lib/toastStore';
 	import { confirm } from '$lib/confirmStore';
 	import {
@@ -38,6 +38,14 @@
 	let highlightDisabled = false;
 	let id: string;
 	let entityType: string;
+
+	async function copyObject() {
+		const obj = JSON.parse(stateJson);
+		if (entityType === 'services' && get(preferences.copyServiceSubEntities)) {
+			return withServiceSubEntities(obj);
+		}
+		return obj;
+	}
 	let pathPrefix: string = '';
 
 	let currentEntity: IKongEntity | undefined;
@@ -407,8 +415,8 @@
 				<button
 					class="btn-ghost"
 					title={stateJson}
-					on:click={() => {
-						writeToClipboard(stateJson);
+					on:click={async () => {
+						writeToClipboard(JSON.stringify(await copyObject(), undefined, 2));
 					}}
 				>
 					<FileCopyOutline size="sm" />JSON
@@ -416,18 +424,24 @@
 				<button
 					class="btn-ghost"
 					title={stateJson}
-					on:click={() => {
-						writeToClipboard(dump(JSON.parse(stateJson), yamlDumpOptions));
+					on:click={async () => {
+						writeToClipboard(dump(await copyObject(), yamlDumpOptions));
 					}}
 				>
 					<FileCopyAltOutline size="sm" />YAML
 				</button>
 				<button
 					class="btn-ghost"
-					on:click={() => {
-						const obj = JSON.parse(stateJson);
-						for (const field of get(preferences.stripFieldsOnCleanCopy)) {
-							obj[field] = undefined;
+					on:click={async () => {
+						const obj = await copyObject();
+						const items = [obj, ...(obj.plugins ?? [])];
+						for (const route of obj.routes ?? []) {
+							items.push(route, ...(route.plugins ?? []));
+						}
+						for (const item of items) {
+							for (const field of get(preferences.stripFieldsOnCleanCopy)) {
+								item[field] = undefined;
+							}
 						}
 						writeToClipboard(dump(obj, yamlDumpOptions));
 					}}

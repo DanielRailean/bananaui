@@ -43,6 +43,7 @@
 			title: 'Copy',
 			fields: [
 				{ key: 'stripFieldsOnCleanCopy', label: 'Fields stripped on clean copy', description: 'Comma-separated list of fields removed on clean copy' },
+				{ key: 'copyServiceSubEntities', label: 'Copy service sub-entities', description: 'Include plugins, routes and route plugins when copying services' },
 				{ key: 'stripRegexCharsOnPathCopy', label: 'Strip regex chars on path copy', description: 'Remove regex characters when copying route paths' },
 				{ key: 'prependGatewayUrlOnPathCopy', label: 'Prepend gateway URL on path copy', description: 'Copy route paths as full URLs' }
 			]

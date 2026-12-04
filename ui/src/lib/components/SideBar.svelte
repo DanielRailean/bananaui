@@ -123,10 +123,33 @@
 	</div>
 
 	<nav class="flex-1 overflow-y-auto {collapsed ? 'px-2' : 'px-3'} pb-4 fancy-scroll">
+		<!-- Account -->
+		{#if accountItems.length > 0}
+			<div class="mb-4">
+				{#if !collapsed}
+					<p class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-[var(--text-tertiary)]">Account</p>
+				{/if}
+				<ul class="flex flex-col gap-0.5">
+					{#each accountItems as item}
+						<li>
+							<a href="{base}{item.appPath}" class={linkClass(isCurrentPage(item))} title={collapsed ? capitalizeFirstLetter(item.name) : undefined}>
+								<span class="h-[18px] w-[18px] flex-shrink-0 opacity-60">{@html navIcons[item.name] ?? ''}</span>
+								{#if !collapsed}
+									{capitalizeFirstLetter(item.name.replaceAll('_', ' '))}
+								{/if}
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+
 		<!-- Navigation -->
 		<div class="mb-4">
 			{#if !collapsed}
 				<p class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-[var(--text-tertiary)]">Navigation</p>
+			{:else if accountItems.length > 0}
+				<div class="h-px bg-[var(--glass-border)] mx-2 my-2"></div>
 			{/if}
 			<ul class="flex flex-col gap-0.5">
 				{#each navItems as item}
@@ -168,29 +191,6 @@
 						{#if item.uiSpaceAfter}
 							<div class="h-1.5"></div>
 						{/if}
-					{/each}
-				</ul>
-			</div>
-		{/if}
-
-		<!-- Account -->
-		{#if accountItems.length > 0}
-			<div class="mb-2">
-				{#if !collapsed}
-					<p class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-[var(--text-tertiary)]">Account</p>
-				{:else}
-					<div class="h-px bg-[var(--glass-border)] mx-2 my-2"></div>
-				{/if}
-				<ul class="flex flex-col gap-0.5">
-					{#each accountItems as item}
-						<li>
-							<a href="{base}{item.appPath}" class={linkClass(isCurrentPage(item))} title={collapsed ? capitalizeFirstLetter(item.name) : undefined}>
-								<span class="h-[18px] w-[18px] flex-shrink-0 opacity-60">{@html navIcons[item.name] ?? ''}</span>
-								{#if !collapsed}
-									{capitalizeFirstLetter(item.name.replaceAll('_', ' '))}
-								{/if}
-							</a>
-						</li>
 					{/each}
 				</ul>
 			</div>

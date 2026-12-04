@@ -139,6 +139,10 @@
 				<p class="mt-1.5 text-stone-500">Copies all currently filtered entities as JSON or YAML. Shows a confirm dialog with the count.</p>
 			</div>
 			<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
+				<code class="dark:text-zinc-200">Copy a service</code>
+				<p class="mt-1.5 text-stone-500">Includes its plugins, routes and route plugins (preference "Copy service sub-entities", on by default). Pasting it into Add service recreates them all.</p>
+			</div>
+			<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
 				<code class="dark:text-zinc-200">Double-click a field value</code>
 				<p class="mt-1.5 text-stone-500">In list view or tree view, double-click any value to copy it.</p>
 			</div>
@@ -285,9 +289,9 @@
 				The sidebar is divided into three sections:
 			</p>
 			<ul class="text-sm list-disc list-inside space-y-1 text-stone-500 dark:text-stone-400">
+				<li><strong>Account</strong> — Profile, Notifications, Settings, Preferences</li>
 				<li><strong>Navigation</strong> — Home, Reference</li>
 				<li><strong>Entities</strong> — All configured entity types with icons</li>
-				<li><strong>Account</strong> — Profile, Notifications, Settings, Preferences</li>
 			</ul>
 			<p class="text-sm leading-relaxed mt-2">
 				Click the collapse button (double chevron) to shrink the sidebar to icon-only mode.
