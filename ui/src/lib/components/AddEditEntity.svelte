@@ -129,8 +129,17 @@
 		}
 	}
 
+	let createProgress: { done: number; total: number } | undefined;
+
+	function stepProgress() {
+		if (createProgress) {
+			createProgress = { done: createProgress.done + 1, total: createProgress.total };
+		}
+	}
+
 	async function createOrToast(type: string, data: any, prefix: string) {
 		const res = await (await apiService()).createRecord(type, data, prefix);
+		stepProgress();
 		if (!res.ok) {
 			addToast({
 				message: (`Failed to create ${type} under ${prefix} (HTTP ${res.code}): ` +
@@ -180,6 +189,17 @@
 			if (!isArray) {
 				data = [data];
 			}
+			let total = 0;
+			for (const element of data) {
+				total += 1;
+				if (entity?.name === 'services') {
+					total += (element.plugins ?? []).length;
+					for (const route of element.routes ?? []) {
+						total += 1 + (route.plugins ?? []).length;
+					}
+				}
+			}
+			createProgress = { done: 0, total };
 			for (const element of data) {
 				let plugins: any[] = [];
 				let routes: any[] = [];
@@ -196,6 +216,7 @@
 				} else {
 					res = await (await apiService()).createRecord(entity?.name ?? '', element);
 				}
+				stepProgress();
 				if (!res.ok) {
 					addToast({
 						message: (`Failed to create ${entity?.name} (HTTP ${res.code}): ` +
@@ -228,6 +249,8 @@
 		} catch (error: any) {
 			const err = error.response.data as any as Error;
 			addToast({ message: err.message });
+		} finally {
+			createProgress = undefined;
 		}
 	}
 	async function pluginSelected(loadDefaultConfig: boolean) {
@@ -374,10 +397,21 @@
 {#if entity}
 	<div class="flex flex-col p-4">
 		<div class="flex flex-row flex-wrap gap-1.5">
-			<button class="btn-success" on:click={async () => await save()}>
+			<button class="btn-success" disabled={!!createProgress} on:click={async () => await save()}>
 				<FloppyDiskAltOutline size="sm" />
 				Save {isArray ? entity?.name : entity?.name.substr(0, entity.name.length - 1)}
 			</button>
+			{#if createProgress}
+				<span class="self-center text-xs tabular-nums text-[var(--text-secondary)]">
+					{createProgress.done}/{createProgress.total}
+				</span>
+				<div class="self-center h-1.5 w-20 rounded-full bg-[var(--text-tertiary)]/30 overflow-hidden">
+					<div
+						class="h-full bg-[var(--accent)] transition-all duration-150"
+						style="width: {(createProgress.done / createProgress.total) * 100}%"
+					></div>
+				</div>
+			{/if}
 			<button class="btn-accent" on:click={() => format(true)}>
 				<PaletteOutline size="sm" />Format
 			</button>
