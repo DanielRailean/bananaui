@@ -59,7 +59,8 @@ function itemPassesLength(obj: any, len: { [key: string]: number }): boolean {
 			return false;
 		}
 		const arrayValue = obj[key];
-		if (val < 0) {
+		// .len != 0 is stored as -0, which is not < 0
+		if (val < 0 || Object.is(val, -0)) {
 			if (arrayValue.length === val * -1) {
 				return false;
 			}
@@ -77,7 +78,6 @@ function itemPassesOrValidations(obj: any, validation: any[], fuzzy = false, fuz
 	const json = getCachedJson(obj);
 	for (const condition of validation) {
 		if (typeof condition === 'string') {
-			if (condition.length === 0) continue;
 			if (condition.startsWith('!')) {
 				const term = condition.substring(1).trim().toLowerCase();
 				if (term.length > 0) {
@@ -125,6 +125,7 @@ export function getLogicalGroups(input: string): any[][][] {
 			let orGroups = [];
 			const boolOrSearch = andCondition.split(/\s*\|\|\s*/);
 			for (const orCondition of boolOrSearch) {
+				if (orCondition.trim().length === 0) continue;
 				if (orCondition.includes(lenNotEqOp) || orCondition.includes(lenEqOp)) {
 					const lenNotEq: any = {};
 					let split = orCondition.split(lenNotEqOp);
@@ -139,9 +140,9 @@ export function getLogicalGroups(input: string): any[][][] {
 				}
 				orGroups.push(orCondition.trim());
 			}
-			andGroups.push(orGroups);
+			if (orGroups.length > 0) andGroups.push(orGroups);
 		}
-		groups.push(andGroups);
+		if (andGroups.length > 0) groups.push(andGroups);
 	}
 	return groups;
 }
@@ -153,7 +154,7 @@ function extractTerms(groups: any[][][]): string[] {
 		for (const andGroup of orGroup) {
 			for (const cond of andGroup) {
 				if (typeof cond === 'string') {
-					const t = cond.startsWith('!') ? cond.substring(1).trim() : cond.trim();
+					const t = cond.startsWith('!') ? cond.substring(1).trim().toLowerCase() : cond.trim();
 					if (t.length > 0) terms.push(t);
 				}
 			}
@@ -301,6 +302,9 @@ if (typeof process !== 'undefined' && process.argv[1]?.endsWith('search.ts')) {
 			['a', 'b', 'c']);
 
     assert(prefix + 'trailing ||', 'internal ||', doSearch('internal ||', items, fuzzy).map(i => i.id), ['4']);
+    assert(prefix + 'trailing &&', 'internal &&', doSearch('internal &&', items, fuzzy).map(i => i.id), ['4']);
+    assert(prefix + 'len != 0', 'tags.len != 0', doSearch('tags.len != 0', items, fuzzy).map(i => i.id), ['1', '2', '4']);
+    assert(prefix + 'NOT uppercase', '!PROD', doSearch('!PROD', items, fuzzy).map(i => i.id), ['2', '4']);
 
     const longItems = [{ id: 'x', name: 'lego.supplynetworkplanning.routing-routing' }, { id: 'y', name: 'lego.supplynetworkplanning.routing-other' }];
     assert(prefix + 'long term exact', 'lego.supplynetworkplanning.routing-routing',
