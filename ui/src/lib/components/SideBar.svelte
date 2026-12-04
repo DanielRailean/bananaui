@@ -77,10 +77,12 @@
 
 	function toggleCollapse() {
 		sidebarCollapsed.set(!$sidebarCollapsed);
+		localStorage.setItem('sidebarCollapsed', String($sidebarCollapsed));
 	}
 
 	onMount(() => {
 		mounted = true;
+		sidebarCollapsed.set(localStorage.getItem('sidebarCollapsed') === 'true');
 		const entities = get(preferences.kongEntities)
 			.filter((i) => i.showInMenu === undefined || i.showInMenu)
 			.map((i) => ({ appPath: `/entities?type=${i.name.toLowerCase()}`, ...i }));
@@ -96,7 +98,7 @@
 		accountItems = items;
 	}
 
-	const linkClass = (active: boolean) =>
+	$: linkClass = (active: boolean) =>
 		`flex items-center gap-3 rounded-xl text-[14px] font-medium transition-all duration-100
 		${collapsed ? 'px-2.5 py-2.5 justify-center' : 'px-3 py-2.5'}
 		${active
