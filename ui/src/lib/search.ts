@@ -77,6 +77,7 @@ function itemPassesOrValidations(obj: any, validation: any[], fuzzy = false, fuz
 	const json = getCachedJson(obj);
 	for (const condition of validation) {
 		if (typeof condition === 'string') {
+			if (condition.length === 0) continue;
 			if (condition.startsWith('!')) {
 				const term = condition.substring(1).trim().toLowerCase();
 				if (term.length > 0) {
@@ -161,12 +162,30 @@ function extractTerms(groups: any[][][]): string[] {
 	return [...new Set(terms)];
 }
 
+// Fuse search is ~100ms/term on large arrays; cache per term so retyping a long OR query only searches new terms
+let termMatchCache = new Map<string, Set<string>>();
+let termMatchCacheRef: any[] | null = null;
+
 // Pre-compute which items match each term using full-array Fuse
 function buildFuzzyMatchSets<T extends { id: string }>(terms: string[], arr: T[]): Map<string, Set<string>> {
+	if (termMatchCacheRef !== arr) {
+		termMatchCache = new Map();
+		termMatchCacheRef = arr;
+	}
 	const fuse = getFuse(arr);
 	const map = new Map<string, Set<string>>();
 	for (const term of terms) {
-		const ids = new Set(fuse.search(term).map(r => r.item.id));
+		let ids = termMatchCache.get(term);
+		if (!ids) {
+			// Fuse bitap cost explodes past its 32-char pattern limit (page hang); long terms are pasted ids anyway
+			if (term.length > 32) {
+				const lowerTerm = term.toLowerCase();
+				ids = new Set(arr.filter(item => getCachedJson(item).includes(lowerTerm)).map(item => item.id));
+			} else {
+				ids = new Set(fuse.search(term).map(r => r.item.id));
+			}
+			termMatchCache.set(term, ids);
+		}
 		map.set(term, ids);
 	}
 	return map;
@@ -280,6 +299,12 @@ if (typeof process !== 'undefined' && process.argv[1]?.endsWith('search.ts')) {
     assert(prefix + 'ref: multi-group', 'hello && test, no || tags.len == 2 && no, yes.len != 2',
 			doSearch('hello && test, no || tags.len == 2 && no, yes.len != 2', refItems2, fuzzy).map(i => i.id),
 			['a', 'b', 'c']);
+
+    assert(prefix + 'trailing ||', 'internal ||', doSearch('internal ||', items, fuzzy).map(i => i.id), ['4']);
+
+    const longItems = [{ id: 'x', name: 'lego.supplynetworkplanning.routing-routing' }, { id: 'y', name: 'lego.supplynetworkplanning.routing-other' }];
+    assert(prefix + 'long term exact', 'lego.supplynetworkplanning.routing-routing',
+			doSearch('lego.supplynetworkplanning.routing-routing', longItems, fuzzy).map(i => i.id), ['x']);
 	}
 
 	// doFuzzySearch (exported, uses Fuse directly without DSL)
