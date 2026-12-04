@@ -38,6 +38,14 @@
 				<span class="text-stone-500 dark:text-stone-400">Length not equals</span>
 				<span>Array field does not have N elements</span>
 
+				<code class="dark:bg-stone-800 bg-gray-200 px-2 py-0.5 rounded text-center">key == value</code>
+				<span class="text-stone-500 dark:text-stone-400">Field contains</span>
+				<span>Field value contains the text (strings, numbers, booleans). Dot paths for nested fields; arrays match if any element matches</span>
+
+				<code class="dark:bg-stone-800 bg-gray-200 px-2 py-0.5 rounded text-center">key != value</code>
+				<span class="text-stone-500 dark:text-stone-400">Field not contains</span>
+				<span>Field value does not contain the text (missing fields pass)</span>
+
 				<code class="dark:bg-stone-800 bg-gray-200 px-2 py-0.5 rounded text-center">| limit N</code>
 				<span class="text-stone-500 dark:text-stone-400">Limit results</span>
 				<span>Returns only the first N matching entities</span>
@@ -102,6 +110,10 @@
 						Group 1: contains "web" or "mobile", excludes "legacy".<br/>
 						Group 2: contains "backend" with exactly 5 tags.
 					</p>
+				</div>
+				<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
+					<code class="dark:text-zinc-200">service.id == 3859 && enabled == false && tags != deprecated</code>
+					<p class="mt-1.5 text-stone-500">Nested service id contains "3859", disabled, and no tag contains "deprecated".</p>
 				</div>
 				<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
 					<code class="dark:text-zinc-200">prod && api | limit 10</code>

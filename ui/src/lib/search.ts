@@ -49,6 +49,30 @@ function fuzzyMatch(obj: any, term: string, fuzzyMatchSets?: Map<string, Set<str
 	return fuse.search(term).length > 0;
 }
 
+class FieldCondition {
+	constructor(public path: string[], public value: string, public not: boolean) {}
+}
+
+// arrays at any level are flattened so "tags == x" and "routes.paths == /x" match any element
+function fieldValues(value: any, path: string[]): any[] {
+	if (Array.isArray(value)) return value.flatMap(element => fieldValues(element, path));
+	if (path.length === 0) return [value];
+	if (value === null || typeof value !== 'object') return [];
+	return fieldValues(value[path[0]], path.slice(1));
+}
+
+function valueContains(value: any, term: string): boolean {
+	if (value === undefined) return false;
+	if (value !== null && typeof value === 'object') return JSON.stringify(value).toLowerCase().includes(term);
+	return String(value).toLowerCase().includes(term);
+}
+
+function itemPassesField(obj: any, condition: FieldCondition): boolean {
+	const matched = fieldValues(obj, condition.path).some(value => valueContains(value, condition.value));
+	if (condition.not) return !matched;
+	return matched;
+}
+
 // negative val = "not equal" (e.g. .len != 2 stored as -2), positive = "equal"
 function itemPassesLength(obj: any, len: { [key: string]: number }): boolean {
 	if (!obj) {
@@ -90,6 +114,12 @@ function itemPassesOrValidations(obj: any, validation: any[], fuzzy = false, fuz
 			}
 			continue;
 		}
+		if (condition instanceof FieldCondition) {
+			if (itemPassesField(obj, condition)) {
+				return true;
+			}
+			continue;
+		}
 		if (Object.keys(condition).length > 0 && !Array.isArray(condition)) {
 			if (itemPassesLength(obj, condition)) {
 				return true;
@@ -108,6 +138,7 @@ function itemPassesOrValidations(obj: any, validation: any[], fuzzy = false, fuz
 
 const lenNotEqOp = '.len != ';
 const lenEqOp = '.len == ';
+const fieldOpRegex = /^\s*([^\s=!]+)\s*(==|!=)\s*(.*)$/;
 
 // Parses DSL into nested structure: [comma groups] -> [&& groups] -> [|| conditions]
 // ex: "hello && test, no || test.len == 2 && no, yes.len != 2"
@@ -136,6 +167,12 @@ export function getLogicalGroups(input: string): any[][][] {
 					}
 					lenNotEq[split[0].trim()] = +split[1].trim() * sign;
 					orGroups.push(lenNotEq);
+					continue;
+				}
+				const fieldMatch = orCondition.match(fieldOpRegex);
+				if (fieldMatch) {
+					const value = fieldMatch[3].trim().toLowerCase();
+					if (value.length > 0) orGroups.push(new FieldCondition(fieldMatch[1].split('.'), value, fieldMatch[2] === '!='));
 					continue;
 				}
 				orGroups.push(orCondition.trim());
@@ -309,6 +346,14 @@ if (typeof process !== 'undefined' && process.argv[1]?.endsWith('search.ts')) {
     const longItems = [{ id: 'x', name: 'lego.supplynetworkplanning.routing-routing' }, { id: 'y', name: 'lego.supplynetworkplanning.routing-other' }];
     assert(prefix + 'long term exact', 'lego.supplynetworkplanning.routing-routing',
 			doSearch('lego.supplynetworkplanning.routing-routing', longItems, fuzzy).map(i => i.id), ['x']);
+
+    assert(prefix + 'field ==', 'name == API', doSearch('name == API', items, fuzzy).map(i => i.id), ['1', '2']);
+    assert(prefix + 'field !=', 'name != api', doSearch('name != api', items, fuzzy).map(i => i.id), ['3', '4']);
+    assert(prefix + 'field bool', 'enabled == false', doSearch('enabled == false', items, fuzzy).map(i => i.id), ['2']);
+    assert(prefix + 'field array', 'tags == v3', doSearch('tags == v3', items, fuzzy).map(i => i.id), ['4']);
+    const nestedItems = [{ id: 'n', service: { id: 'abc' }, port: 443 }, { id: 'm', service: { id: 'xyz' }, port: 80 }];
+    assert(prefix + 'field nested', 'service.id == ab', doSearch('service.id == ab', nestedItems, fuzzy).map(i => i.id), ['n']);
+    assert(prefix + 'field number', 'port == 80', doSearch('port == 80', nestedItems, fuzzy).map(i => i.id), ['m']);
 	}
 
 	// doFuzzySearch (exported, uses Fuse directly without DSL)
