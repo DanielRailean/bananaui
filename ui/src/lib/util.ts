@@ -39,7 +39,8 @@ async function findAllOrToast(entity: string, pathPrefix: string): Promise<any[]
 		errorToast(`Failed to load ${pathPrefix}/${entity} (HTTP ${res.code})`);
 		return [];
 	}
-	return res.data?.data ?? [];
+	// cached objects are shared with list views, which attach enabledWritable
+	return (res.data?.data ?? []).map((item: any) => ({ ...item, enabledWritable: undefined }));
 }
 
 export async function withServiceSubEntities(service: any) {

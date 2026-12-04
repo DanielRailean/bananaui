@@ -138,6 +138,7 @@
 	}
 
 	async function createOrToast(type: string, data: any, prefix: string) {
+		delete data.enabledWritable;
 		const res = await (await apiService()).createRecord(type, data, prefix);
 		stepProgress();
 		if (!res.ok) {
