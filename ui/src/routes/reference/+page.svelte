@@ -38,6 +38,14 @@
 				<span class="text-stone-500 dark:text-stone-400">Length not equals</span>
 				<span>Array field does not have N elements</span>
 
+				<code class="dark:bg-stone-800 bg-gray-200 px-2 py-0.5 rounded text-center">key == value</code>
+				<span class="text-stone-500 dark:text-stone-400">Field contains</span>
+				<span>Field value contains the text (strings, numbers, booleans). Dot paths for nested fields; arrays match if any element matches</span>
+
+				<code class="dark:bg-stone-800 bg-gray-200 px-2 py-0.5 rounded text-center">key != value</code>
+				<span class="text-stone-500 dark:text-stone-400">Field not contains</span>
+				<span>Field value does not contain the text (missing fields pass)</span>
+
 				<code class="dark:bg-stone-800 bg-gray-200 px-2 py-0.5 rounded text-center">| limit N</code>
 				<span class="text-stone-500 dark:text-stone-400">Limit results</span>
 				<span>Returns only the first N matching entities</span>
@@ -104,6 +112,10 @@
 					</p>
 				</div>
 				<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
+					<code class="dark:text-zinc-200">service.id == 3859 && enabled == false && tags != deprecated</code>
+					<p class="mt-1.5 text-stone-500">Nested service id contains "3859", disabled, and no tag contains "deprecated".</p>
+				</div>
+				<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
 					<code class="dark:text-zinc-200">prod && api | limit 10</code>
 					<p class="mt-1.5 text-stone-500">Contains "prod" and "api", returns only the first 10 matches.</p>
 				</div>
@@ -137,6 +149,10 @@
 			<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
 				<code class="dark:text-zinc-200">Copy all (single / double click)</code>
 				<p class="mt-1.5 text-stone-500">Copies all currently filtered entities as JSON or YAML. Shows a confirm dialog with the count.</p>
+			</div>
+			<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
+				<code class="dark:text-zinc-200">Copy a service</code>
+				<p class="mt-1.5 text-stone-500">Includes its plugins, routes and route plugins (preference "Copy service sub-entities", on by default). Pasting it into Add service recreates them all.</p>
 			</div>
 			<div class="dark:bg-stone-900 bg-gray-50 rounded-lg p-3">
 				<code class="dark:text-zinc-200">Double-click a field value</code>
@@ -285,9 +301,9 @@
 				The sidebar is divided into three sections:
 			</p>
 			<ul class="text-sm list-disc list-inside space-y-1 text-stone-500 dark:text-stone-400">
+				<li><strong>Account</strong> — Profile, Notifications, Settings, Preferences</li>
 				<li><strong>Navigation</strong> — Home, Reference</li>
 				<li><strong>Entities</strong> — All configured entity types with icons</li>
-				<li><strong>Account</strong> — Profile, Notifications, Settings, Preferences</li>
 			</ul>
 			<p class="text-sm leading-relaxed mt-2">
 				Click the collapse button (double chevron) to shrink the sidebar to icon-only mode.

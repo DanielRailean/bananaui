@@ -41,21 +41,35 @@ export const addToast = (toast: IToast) => {
 	} as any;
 
 	const finalToast = { ...defaults, ...toast };
-	pushAndSaveToasts(finalToast)
+	if (finalToast.record) {
+		pushAndSaveToasts(finalToast)
+	}
 	// Push the toast to the top of the list of toasts
 	toasts.update((all: any) => [finalToast, ...all]);
 
 	// If toast is dismissible, dismiss it after "timeout" amount of time.
 	if (finalToast.timeout) setTimeout(() => dismissToast(id), finalToast.timeout);
+	return id;
+};
+
+export const updateToast = (id: number, patch: Partial<IToast>) => {
+	toasts.update((all) =>
+		all.map((toast) => {
+			if (toast.id === id) {
+				return { ...toast, ...patch };
+			}
+			return toast;
+		})
+	);
 };
 
 export const dismissToast = (id: number) => {
 	toasts.update((all) => all.filter((t) => t.id !== id));
 };
 
-export const errorToast = (message: string, dismissible = false, timeout = 3500, details?: unknown) =>
-	addToast({ message, dismissible, timeout, type: 'error', details });
-export const infoToast = (message: string, dismissible = false, details?: unknown) =>
-	addToast({ message, type: 'info', dismissible, details });
-export const confirmToast = (message: string, dismissible = false, details?: unknown) =>
-	addToast({ message, type: 'success', dismissible, details });
+export const errorToast = (message: string, record = false, dismissible = false, timeout = 3500, details?: unknown) =>
+	addToast({ message, record, dismissible, timeout, type: 'error', details });
+export const infoToast = (message: string, record = false, details?: unknown) =>
+	addToast({ message, record, type: 'info', dismissible: false, details });
+export const confirmToast = (message: string, record = false, details?: unknown) =>
+	addToast({ message, record, type: 'success', dismissible: false, details });

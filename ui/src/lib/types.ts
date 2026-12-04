@@ -76,6 +76,10 @@ export interface IToast {
 	message: string;
 	// extra context kept in the notification history (e.g. entity data)
 	details?: unknown;
+	// saved to the notification history; most toasts are transient feedback
+	record?: boolean;
+	// 0-100; replaces the timeout countdown bar
+	progress?: number;
 }
 
 export interface IKongEntity {

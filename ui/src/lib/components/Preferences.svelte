@@ -1,12 +1,4 @@
-<script lang="ts">
-	import {
-		getPreferencesAsJson,
-		getPreferencesObject,
-		preferences,
-		savePreferences,
-		setPreferences
-	} from '$lib/stores';
-	import { onMount } from 'svelte';
+<script context="module" lang="ts">
 	import type { IKongEntity } from '$lib/types';
 
 	export const kongEntities: IKongEntity[] = [
@@ -102,10 +94,11 @@
 		}
 	];
 
-	const defaultPref: { [key: string]: any } = {
-		version: 5.9,
+	export const defaultPref: { [key: string]: any } = {
+		version: 6.0,
 		loadParentInfo: false,
 		loadUpstreamTargets: false,
+		copyServiceSubEntities: false,
 		stripFieldsOnCleanCopy: ["created_at", "updated_at", "id", "service", "route", "consumer", "protocols", "enabled", "instance_name"],
 		paginationSizeUi: 20,
 		paginationSizeApi: 1000,
@@ -125,6 +118,16 @@
 		prependGatewayUrlOnPathCopy: true,
 		kongEntities: kongEntities
 	};
+</script>
+
+<script lang="ts">
+	import {
+		getPreferencesObject,
+		preferences,
+		savePreferences,
+		setPreferences
+	} from '$lib/stores';
+	import { onMount } from 'svelte';
 
 	const localCacheKey = 'preferences';
 	onMount(async () => {

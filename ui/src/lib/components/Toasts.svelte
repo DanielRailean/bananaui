@@ -10,6 +10,7 @@
 				type={toast.type}
 				dismissible={toast.dismissible}
 				timeout={toast.timeout ?? 3500}
+				progressValue={toast.progress}
 				on:dismiss={() => dismissToast(toast.id)}
 			>{toast.message}</Toast>
 		{/each}

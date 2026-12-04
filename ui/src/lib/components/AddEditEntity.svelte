@@ -6,7 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { apiService, clearCache } from '$lib/requests';
 	import { onMount, tick } from 'svelte';
-	import { addToast, confirmToast, errorToast, infoToast } from '$lib/toastStore';
+	import { addToast, confirmToast, dismissToast, errorToast, infoToast, updateToast } from '$lib/toastStore';
 	import { FloppyDiskAltOutline, LinkOutline, PaletteOutline } from 'flowbite-svelte-icons';
 	import { base } from '$app/paths';
 	import { delay, getPluginPriorityMap } from '$lib/util';
@@ -129,6 +129,67 @@
 		}
 	}
 
+	let createProgress: { done: number; total: number; toastId: number | undefined } | undefined;
+
+	function stepProgress(label: string) {
+		if (!createProgress) {
+			return;
+		}
+		const done = createProgress.done + 1;
+		createProgress = { ...createProgress, done };
+		if (createProgress.toastId !== undefined) {
+			updateToast(createProgress.toastId, {
+				message: `${done}/${createProgress.total} creating ${label}`,
+				progress: ((done - 1) / createProgress.total) * 100
+			});
+		}
+	}
+
+	async function createOrToast(type: string, data: any, prefix: string, parentLabel: string) {
+		delete data.enabledWritable;
+		stepProgress(`${type.slice(0, -1)} ${data.name ?? ''} on ${parentLabel}`);
+		const res = await (await apiService()).createRecord(type, data, prefix);
+		if (!res.ok) {
+			addToast({
+				message: (`Failed to create ${type} under ${prefix} (HTTP ${res.code}): ` +
+					((res.errTyped as any)?.message ?? res.err)) as string,
+				timeout: 15000,
+				record: true,
+				details: { request: data, response: res.errTyped ?? res.err }
+			});
+		}
+		return res;
+	}
+
+	// Kong sets the parent reference from the nested path, so copied service/route ids are replaced
+	async function createServiceSubEntities(serviceId: string, serviceName: string, plugins: any[], routes: any[]) {
+		for (const plugin of plugins) {
+			const res = await createOrToast('plugins', plugin, `/services/${serviceId}`, `service ${serviceName}`);
+			if (!res.ok) {
+				return false;
+			}
+		}
+		for (const route of routes) {
+			const routePlugins = route.plugins ?? [];
+			delete route.plugins;
+			const res = await createOrToast('routes', route, `/services/${serviceId}`, `service ${serviceName}`);
+			if (!res.ok || !res.data?.id) {
+				return false;
+			}
+			for (const plugin of routePlugins) {
+				const pluginRes = await createOrToast('plugins', plugin, `/routes/${res.data.id}`, `route ${route.name ?? res.data.id}`);
+				if (!pluginRes.ok) {
+					return false;
+				}
+			}
+		}
+		if (plugins.length > 0 || routes.length > 0) {
+			clearCache('routes');
+			clearCache('plugins');
+		}
+		return true;
+	}
+
 	async function save() {
 		format(false);
 		try {
@@ -138,7 +199,31 @@
 			if (!isArray) {
 				data = [data];
 			}
+			let total = 0;
 			for (const element of data) {
+				total += 1;
+				if (entity?.name === 'services') {
+					total += (element.plugins ?? []).length;
+					for (const route of element.routes ?? []) {
+						total += 1 + (route.plugins ?? []).length;
+					}
+				}
+			}
+			createProgress = {
+				done: 0,
+				total,
+				toastId: addToast({ message: `0/${total} creating`, type: 'info', dismissible: false, timeout: 0, progress: 0 })
+			};
+			for (const element of data) {
+				let plugins: any[] = [];
+				let routes: any[] = [];
+				if (entity?.name === 'services') {
+					plugins = element.plugins ?? [];
+					routes = element.routes ?? [];
+					delete element.plugins;
+					delete element.routes;
+				}
+				stepProgress(`${entity?.name.slice(0, -1)} ${element.name ?? ''}`);
 				if (postPath) {
 					res = await (
 						await apiService()
@@ -151,20 +236,25 @@
 						message: (`Failed to create ${entity?.name} (HTTP ${res.code}): ` +
 							((res.errTyped as any)?.message ?? res.err)) as string,
 						timeout: 15000,
+						record: true,
 						details: { request: element, response: res.errTyped ?? res.err }
 					});
 					return;
 				}
 				if (res.data?.id) {
+					const subEntitiesOk = await createServiceSubEntities(res.data.id, element.name ?? res.data.id, plugins, routes);
+					if (!subEntitiesOk) {
+						return;
+					}
 					clearCache(entity?.name);
 					if (!isArray) {
-						confirmToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, false, res.data);
+						confirmToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, true, res.data);
 						goto(`${base}/entity?type=${entity?.name}&id=${res.data.id}&prefix=${pathPrefix}`);
 					} else {
-						infoToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, false, res.data);
+						infoToast(`Created ${entity?.name} ${element.name ?? res.data.id}`, true, res.data);
 					}
 				} else {
-					addToast({ message: 'Entity created, but the response did not include an ID' });
+					addToast({ message: 'Entity created, but the response did not include an ID', record: true });
 					return;
 				}
 			}
@@ -173,7 +263,12 @@
 			}
 		} catch (error: any) {
 			const err = error.response.data as any as Error;
-			addToast({ message: err.message });
+			addToast({ message: `Failed to create ${entity?.name}: ${err.message}`, record: true });
+		} finally {
+			if (createProgress?.toastId !== undefined) {
+				dismissToast(createProgress.toastId);
+			}
+			createProgress = undefined;
 		}
 	}
 	async function pluginSelected(loadDefaultConfig: boolean) {
@@ -185,7 +280,7 @@
 		if (res.ok && res.data) {
 			let configSchema = res.data.fields.find((i) => Object.entries(i)[0][0] == 'config');
 			if (!configSchema) {
-				addToast({ message: `Failed to load schema for ${selectedPluginName}` });
+				addToast({ message: `Failed to load schema for ${selectedPluginName}`, record: true });
 				return;
 			}
 			pluginSchema = {};
@@ -312,7 +407,7 @@
 			res[key] = getDefault(schemaKey.values);
 			return res;
 		}
-		infoToast(`No default value for ${JSON.stringify(schemaKey)}`);
+		infoToast(`No default value for type ${schemaKey.type}`);
 		return '';
 	}
 </script>
@@ -320,7 +415,7 @@
 {#if entity}
 	<div class="flex flex-col p-4">
 		<div class="flex flex-row flex-wrap gap-1.5">
-			<button class="btn-success" on:click={async () => await save()}>
+			<button class="btn-success" disabled={!!createProgress} on:click={async () => await save()}>
 				<FloppyDiskAltOutline size="sm" />
 				Save {isArray ? entity?.name : entity?.name.substr(0, entity.name.length - 1)}
 			</button>

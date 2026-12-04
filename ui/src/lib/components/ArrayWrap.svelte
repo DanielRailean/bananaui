@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Link from './Link.svelte';
-	import { capitalizeFirstLetter, debouncedCall, delay, getParentInfo, parentInfoCache, writeToClipboard } from '$lib/util';
+	import { capitalizeFirstLetter, debouncedCall, delay, getParentInfo, parentInfoCache, withServiceSubEntities, writeToClipboard } from '$lib/util';
 	import GrandParentRef from './GrandParentRef.svelte';
-	import { goto } from '$app/navigation';
+	import { goto, pushState } from '$app/navigation';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { DateTime } from 'luxon';
 	import {
@@ -93,7 +93,20 @@
 		intervalsIterable = intervalsIterable.slice(0, intervals);
 	}
 
-	function copyYamlOrJson(format: 'yaml' | 'json', data: any) {
+	async function copyYamlOrJson(format: 'yaml' | 'json', data: any) {
+		let subEntitiesNote = '';
+		if (type === 'services' && get(preferences.copyServiceSubEntities)) {
+			subEntitiesNote = ' with plugins and routes';
+			if (Array.isArray(data)) {
+				const services = [];
+				for (const service of data) {
+					services.push(await withServiceSubEntities(service));
+				}
+				data = services;
+			} else {
+				data = await withServiceSubEntities(data);
+			}
+		}
 		if (Array.isArray(data)) {
 			data.forEach((el) => (el.enabledWritable = undefined));
 		}
@@ -101,10 +114,10 @@
 			data.enabledWritable = undefined;
 		}
 		if (format == 'yaml') {
-			writeToClipboard(dump(data, yamlDumpOptions), ' YAML');
+			writeToClipboard(dump(data, yamlDumpOptions), ' YAML' + subEntitiesNote);
 		}
 		if (format == 'json') {
-			copy(data);
+			copy(data, subEntitiesNote);
 		}
 	}
 
@@ -135,12 +148,12 @@
 			}
 		}
 
-		history.pushState(null, '', url);
+		pushState(url, {});
 	}, 550);
 
 	calculatePagination();
 
-	function copy(data: any) {
+	function copy(data: any, extraNotifyText = '') {
 		if (Array.isArray(data)) {
 			data.forEach((el) => (el.enabledWritable = undefined));
 		}
@@ -159,7 +172,7 @@
 				result = JSON.stringify(data[0], undefined, 2);
 			}
 		}
-		writeToClipboard(result, result.trimStart().match(/^[[{]/) ? ' JSON' : '');
+		writeToClipboard(result, (result.trimStart().match(/^[[{]/) ? ' JSON' : '') + extraNotifyText);
 	}
 	let sortByField = entity?.sortBy ?? 'updated_at';
 	let sortAscending = writable(entity?.sortAscending ?? false);
@@ -224,7 +237,7 @@
 	// targets are attached to each upstream so copy/copy all include them
 	let targetsProgress: { done: number; total: number } | undefined;
 	async function loadUpstreamTargets(upstreams: any[]) {
-		infoToast(`Loading targets for ${upstreams.length} upstreams`);
+		infoToast(`Loading targets for ${upstreams.length} upstream(s)`);
 		targetsProgress = { done: 0, total: upstreams.length };
 		let failed = 0;
 		for (const upstream of upstreams) {
@@ -232,7 +245,7 @@
 			targetsProgress = { done: targetsProgress.done + 1, total: upstreams.length };
 			if (!res.ok) {
 				failed++;
-				errorToast(`Failed to load targets for ${upstream.name ?? upstream.id} (HTTP ${res.code})`);
+				errorToast(`Failed to load targets for ${upstream.name ?? upstream.id} (HTTP ${res.code})`, true);
 				continue;
 			}
 			upstream.targets = res.data?.data ?? [];
@@ -261,7 +274,7 @@
 		).updateRecord<ITooggleableEntityMaybe>(type, id, { enabled: newEnabledValue });
 		if (res.ok) {
 			dispatch('refresh');
-			confirmToast(`${newEnabledValue ? 'Enabled' : 'Disabled'} ${type} ${(res.data as any)?.name ?? id}`, false, res.data);
+			confirmToast(`${newEnabledValue ? 'Enabled' : 'Disabled'} ${type} ${(res.data as any)?.name ?? id}`, true, res.data);
 		}
 		return res;
 	}
@@ -278,9 +291,9 @@
 		}
 		const res = await (await apiService()).deleteRecord(type, id, pathPrefix);
 		if (!res.ok) {
-			errorToast(`Failed to delete ${type} ${id} (HTTP ${res.code}): ${res.err}`);
+			errorToast(`Failed to delete ${type} ${name} (HTTP ${res.code}): ${res.err}`, true);
 		} else {
-			confirmToast(`Deleted ${type} ${id}`);
+			confirmToast(`Deleted ${type} ${name}`, true);
 		}
 		dispatch('refresh');
 	}
@@ -411,20 +424,22 @@
 		const updateBody = JSON.parse(json);
 		const total = filteredData.length;
 		const restore: IBulkRestore = { type, created: new Date().toISOString(), before: [], after: [] };
+		let updated = 0;
 		for (let i = 0; i < total; i++) {
 			const element = filteredData[i];
 			const res = await (await apiService()).updateRecord(type, element.id, updateBody);
 			if (!res.ok) {
-				errorToast(`[${i + 1}/${total}] Failed to update ${element.name ?? element.id} (HTTP ${res.code}): ${res.err}`, false, 3500, { request: updateBody, response: res.errTyped ?? res.err });
+				errorToast(`[${i + 1}/${total}] Failed to update ${element.name ?? element.id} (HTTP ${res.code}): ${res.err}`, true, false, 3500, { request: updateBody, response: res.errTyped ?? res.err });
 			} else {
-				infoToast(`[${i + 1}/${total}] Updated ${element.name ?? element.id}`, false, { before: element, after: res.data });
+				updated++;
+				infoToast(`[${i + 1}/${total}] Updated ${element.name ?? element.id}`, true, { before: element, after: res.data });
 				// drop UI-only fields so the snapshot can be PUT back as-is
 				const { enabledWritable, targets, ...before } = element;
 				restore.before.push(before);
 				restore.after.push(res.data);
 			}
 		}
-		infoToast(`Bulk update complete: ${total} ${type}`);
+		infoToast(`Bulk update complete: ${updated}/${total} ${type} updated`, true);
 		if (restore.before.length > 0) downloadRestoreFile(restore);
 		clearCache(type);
 		dispatch('refresh');
@@ -458,6 +473,7 @@
 		}
 		const api = await apiService();
 		const total = restore.before.length;
+		let restored = 0;
 		for (let i = 0; i < total; i++) {
 			const before = restore.before[i];
 			const after = restore.after[i];
@@ -465,22 +481,23 @@
 			clearCache(before.id);
 			const current = await api.findRecord<any>(type, before.id);
 			if (!current.ok) {
-				errorToast(`${label}: failed to load current state (HTTP ${current.code}): ${current.err}`);
+				errorToast(`${label}: failed to load current state (HTTP ${current.code}): ${current.err}`, true);
 				continue;
 			}
 			if (before.id !== after?.id || current.data?.updated_at !== after.updated_at) {
-				errorToast(`${label}: skipped, changed since the bulk update`, false, 3500, { saved: after, current: current.data });
+				errorToast(`${label}: skipped, changed since the bulk update`, true, false, 3500, { saved: after, current: current.data });
 				continue;
 			}
 			const { created_at, updated_at, ...body } = before;
 			const res = await api.updateRecord(type, before.id, body, '', 'PUT');
 			if (!res.ok) {
-				errorToast(`${label}: failed to restore (HTTP ${res.code}): ${res.err}`, false, 3500, { request: body, response: res.errTyped ?? res.err });
+				errorToast(`${label}: failed to restore (HTTP ${res.code}): ${res.err}`, true, false, 3500, { request: body, response: res.errTyped ?? res.err });
 			} else {
-				infoToast(`${label}: restored`, false, { before: current.data, after: res.data });
+				restored++;
+				infoToast(`${label}: restored`, true, { before: current.data, after: res.data });
 			}
 		}
-		infoToast(`Restore complete: ${total} ${type}`);
+		infoToast(`Restore complete: ${restored}/${total} ${type} restored`, true);
 		clearCache(type);
 		dispatch('refresh');
 	}
@@ -671,7 +688,7 @@
 							if (!conf2) {
 								return;
 							}
-							let anyDeleted = false;
+							let deleted = 0;
 							for (const entity of filteredData) {
 								if (confirmEach) {
 										const confirmEntity = await confirm({
@@ -690,21 +707,21 @@
 								}
 								const res = await (await apiService()).deleteRecord(type, entity.id);
 								if (res.ok) {
-									anyDeleted = true;
+									deleted++;
 									infoToast(
 										`Deleted ${type} ${entity.name ?? entity.id} (${
 											filteredData.length - filteredData.indexOf(entity) - 1
 										} remaining)`,
-										false,
+										true,
 										entity
 									);
 								} else {
-									errorToast(`Failed to delete ${type} ${entity.name ?? entity.id} (HTTP ${res.code}): ${res.err ?? 'unknown error'}`);
+									errorToast(`Failed to delete ${type} ${entity.name ?? entity.id} (HTTP ${res.code}): ${res.err ?? 'unknown error'}`, true);
 									break;
 								}
 							}
-							if (anyDeleted) {
-								infoToast('Bulk delete complete; refreshing the list');
+							if (deleted > 0) {
+								infoToast(`Bulk delete finished: ${deleted}/${filteredData.length} ${type} deleted`, true);
 								dispatch('refresh');
 							}
 						}}

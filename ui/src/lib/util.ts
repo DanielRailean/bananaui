@@ -22,7 +22,7 @@ export async function getParentInfo(fieldType: string, id: string): Promise<stri
 	parentInfoCache[id] = '-1';
 	const res = await (await apiService()).findRecord<any>(fieldType + 's', id);
 	if (!res.ok) {
-		errorToast(`Failed to load ${fieldType} ${id} (HTTP ${res.code})`);
+		errorToast(`Failed to load ${fieldType} ${id} (HTTP ${res.code})`, true);
 		throw new Error('failed to load');
 	}
 	if (res.data.paths && res.data.paths.length > 0) {
@@ -31,6 +31,25 @@ export async function getParentInfo(fieldType: string, id: string): Promise<stri
 	}
 	parentInfoCache[id] = res.data.name ?? res.data.tags ?? res.data.id;
 	return parentInfoCache[id];
+}
+
+async function findAllOrToast(entity: string, pathPrefix: string): Promise<any[]> {
+	const res = await (await apiService()).findAll<any>(entity, {}, pathPrefix);
+	if (!res.ok) {
+		errorToast(`Failed to load ${pathPrefix}/${entity} (HTTP ${res.code})`, true);
+		return [];
+	}
+	// cached objects are shared with list views, which attach enabledWritable
+	return (res.data?.data ?? []).map((item: any) => ({ ...item, enabledWritable: undefined }));
+}
+
+export async function withServiceSubEntities(service: any) {
+	const plugins = await findAllOrToast('plugins', `/services/${service.id}`);
+	const routes = await findAllOrToast('routes', `/services/${service.id}`);
+	for (const route of routes) {
+		route.plugins = await findAllOrToast('plugins', `/routes/${route.id}`);
+	}
+	return { ...service, plugins, routes };
 }
 
 const grandParentCache: { [id: string]: Promise<{ field: string; id: string } | undefined> } = {};

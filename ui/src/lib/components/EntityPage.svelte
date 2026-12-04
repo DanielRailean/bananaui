@@ -5,9 +5,9 @@
 	import { afterUpdate, onMount, tick } from 'svelte';
 	import TreeWrapper from './treeWrapper.svelte';
 	import { apiService, clearCache } from '$lib/requests';
-	import { goto } from '$app/navigation';
+	import { goto, pushState } from '$app/navigation';
 	import { page, navigating, updated } from '$app/stores';
-	import { delay, capitalizeFirstLetter, getPluginPriorityMap, getPlugins, writeToClipboard } from '$lib/util';
+	import { delay, capitalizeFirstLetter, getPluginPriorityMap, getPlugins, withServiceSubEntities, writeToClipboard } from '$lib/util';
 	import { addToast, confirmToast, errorToast, infoToast } from '$lib/toastStore';
 	import { confirm } from '$lib/confirmStore';
 	import {
@@ -38,6 +38,20 @@
 	let highlightDisabled = false;
 	let id: string;
 	let entityType: string;
+
+	async function copyObject() {
+		const obj = JSON.parse(stateJson);
+		if (entityType === 'services' && get(preferences.copyServiceSubEntities)) {
+			return withServiceSubEntities(obj);
+		}
+		return obj;
+	}
+	function copyNote() {
+		if (entityType === 'services' && get(preferences.copyServiceSubEntities)) {
+			return ' with plugins and routes';
+		}
+		return '';
+	}
 	let pathPrefix: string = '';
 
 	let currentEntity: IKongEntity | undefined;
@@ -80,7 +94,7 @@
 			result.push(ent);
 			const res = await (await apiService()).findAll(found.name, {}, `/${parentType}/${parentId}`);
 			if (!res.ok) {
-				errorToast(`Failed to load ${found.name} (HTTP ${res.code})`);
+				errorToast(`Failed to load ${found.name} (HTTP ${res.code})`, true);
 				continue;
 			}
 			const items = (res.data?.data as any[]) ?? [];
@@ -112,7 +126,7 @@
 		} else {
 			url.searchParams.delete('isEdited');
 		}
-		history.pushState(null, '', url);
+		pushState(url, {});
 		json = stateJson;
 		if (isEdited) {
 			triggerHighlight('flip edit');
@@ -134,7 +148,7 @@
 			data = undefined;
 			const res = await (await apiService()).findRecord(entityType, id, pathPrefix);
 			if (!res.ok) {
-				errorToast(`Failed to load ${entityType} ${id} (HTTP ${res.code})`);
+				errorToast(`Failed to load ${entityType} ${id} (HTTP ${res.code})`, true);
 				await goto(`${base}/entities?type=services`);
 			}
 			data = res.data;
@@ -218,9 +232,9 @@
 		}
 		const res = await (await apiService()).deleteRecord(type, id, pathPrefix);
 		if (!res.ok) {
-			errorToast(`Failed to delete ${entityType} ${data?.name ?? id} (HTTP ${res.code}): ${res.err}`);
+			errorToast(`Failed to delete ${entityType} ${data?.name ?? id} (HTTP ${res.code}): ${res.err}`, true);
 		} else {
-			confirmToast(`Deleted ${entityType} ${data?.name ?? id}`, false, data);
+			confirmToast(`Deleted ${entityType} ${data?.name ?? id}`, true, data);
 			goto(`${base}/entities?type=${entityType}&prefix=${pathPrefix}`);
 		}
 	}
@@ -259,12 +273,13 @@
 			errorToast(
 				(`Failed to update ${entityType} ${data?.name ?? id} (HTTP ${res.code}): ` + ((res.errTyped as any)?.message ?? res.err)) as string,
 				true,
+				true,
 				15000,
 				{ request: JSON.parse(json), response: res.errTyped ?? res.err }
 			);
 			return;
 		} else {
-			confirmToast(`Updated ${entityType} ${data?.name ?? id}`, false, {
+			confirmToast(`Updated ${entityType} ${data?.name ?? id}`, true, {
 				changes: changedFields,
 				after: res.data
 			});
@@ -407,8 +422,8 @@
 				<button
 					class="btn-ghost"
 					title={stateJson}
-					on:click={() => {
-						writeToClipboard(stateJson);
+					on:click={async () => {
+						writeToClipboard(JSON.stringify(await copyObject(), undefined, 2), copyNote());
 					}}
 				>
 					<FileCopyOutline size="sm" />JSON
@@ -416,20 +431,26 @@
 				<button
 					class="btn-ghost"
 					title={stateJson}
-					on:click={() => {
-						writeToClipboard(dump(JSON.parse(stateJson), yamlDumpOptions));
+					on:click={async () => {
+						writeToClipboard(dump(await copyObject(), yamlDumpOptions), copyNote());
 					}}
 				>
 					<FileCopyAltOutline size="sm" />YAML
 				</button>
 				<button
 					class="btn-ghost"
-					on:click={() => {
-						const obj = JSON.parse(stateJson);
-						for (const field of get(preferences.stripFieldsOnCleanCopy)) {
-							obj[field] = undefined;
+					on:click={async () => {
+						const obj = await copyObject();
+						const items = [obj, ...(obj.plugins ?? [])];
+						for (const route of obj.routes ?? []) {
+							items.push(route, ...(route.plugins ?? []));
 						}
-						writeToClipboard(dump(obj, yamlDumpOptions));
+						for (const item of items) {
+							for (const field of get(preferences.stripFieldsOnCleanCopy)) {
+								item[field] = undefined;
+							}
+						}
+						writeToClipboard(dump(obj, yamlDumpOptions), copyNote());
 					}}
 				>
 					<FileCopyAltOutline size="sm" />YAML clean

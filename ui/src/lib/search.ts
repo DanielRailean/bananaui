@@ -49,6 +49,30 @@ function fuzzyMatch(obj: any, term: string, fuzzyMatchSets?: Map<string, Set<str
 	return fuse.search(term).length > 0;
 }
 
+class FieldCondition {
+	constructor(public path: string[], public value: string, public not: boolean) {}
+}
+
+// arrays at any level are flattened so "tags == x" and "routes.paths == /x" match any element
+function fieldValues(value: any, path: string[]): any[] {
+	if (Array.isArray(value)) return value.flatMap(element => fieldValues(element, path));
+	if (path.length === 0) return [value];
+	if (value === null || typeof value !== 'object') return [];
+	return fieldValues(value[path[0]], path.slice(1));
+}
+
+function valueContains(value: any, term: string): boolean {
+	if (value === undefined) return false;
+	if (value !== null && typeof value === 'object') return JSON.stringify(value).toLowerCase().includes(term);
+	return String(value).toLowerCase().includes(term);
+}
+
+function itemPassesField(obj: any, condition: FieldCondition): boolean {
+	const matched = fieldValues(obj, condition.path).some(value => valueContains(value, condition.value));
+	if (condition.not) return !matched;
+	return matched;
+}
+
 // negative val = "not equal" (e.g. .len != 2 stored as -2), positive = "equal"
 function itemPassesLength(obj: any, len: { [key: string]: number }): boolean {
 	if (!obj) {
@@ -59,7 +83,8 @@ function itemPassesLength(obj: any, len: { [key: string]: number }): boolean {
 			return false;
 		}
 		const arrayValue = obj[key];
-		if (val < 0) {
+		// .len != 0 is stored as -0, which is not < 0
+		if (val < 0 || Object.is(val, -0)) {
 			if (arrayValue.length === val * -1) {
 				return false;
 			}
@@ -89,6 +114,12 @@ function itemPassesOrValidations(obj: any, validation: any[], fuzzy = false, fuz
 			}
 			continue;
 		}
+		if (condition instanceof FieldCondition) {
+			if (itemPassesField(obj, condition)) {
+				return true;
+			}
+			continue;
+		}
 		if (Object.keys(condition).length > 0 && !Array.isArray(condition)) {
 			if (itemPassesLength(obj, condition)) {
 				return true;
@@ -107,6 +138,7 @@ function itemPassesOrValidations(obj: any, validation: any[], fuzzy = false, fuz
 
 const lenNotEqOp = '.len != ';
 const lenEqOp = '.len == ';
+const fieldOpRegex = /^\s*([^\s=!]+)\s*(==|!=)\s*(.*)$/;
 
 // Parses DSL into nested structure: [comma groups] -> [&& groups] -> [|| conditions]
 // ex: "hello && test, no || test.len == 2 && no, yes.len != 2"
@@ -124,6 +156,7 @@ export function getLogicalGroups(input: string): any[][][] {
 			let orGroups = [];
 			const boolOrSearch = andCondition.split(/\s*\|\|\s*/);
 			for (const orCondition of boolOrSearch) {
+				if (orCondition.trim().length === 0) continue;
 				if (orCondition.includes(lenNotEqOp) || orCondition.includes(lenEqOp)) {
 					const lenNotEq: any = {};
 					let split = orCondition.split(lenNotEqOp);
@@ -136,11 +169,17 @@ export function getLogicalGroups(input: string): any[][][] {
 					orGroups.push(lenNotEq);
 					continue;
 				}
+				const fieldMatch = orCondition.match(fieldOpRegex);
+				if (fieldMatch) {
+					const value = fieldMatch[3].trim().toLowerCase();
+					if (value.length > 0) orGroups.push(new FieldCondition(fieldMatch[1].split('.'), value, fieldMatch[2] === '!='));
+					continue;
+				}
 				orGroups.push(orCondition.trim());
 			}
-			andGroups.push(orGroups);
+			if (orGroups.length > 0) andGroups.push(orGroups);
 		}
-		groups.push(andGroups);
+		if (andGroups.length > 0) groups.push(andGroups);
 	}
 	return groups;
 }
@@ -152,7 +191,7 @@ function extractTerms(groups: any[][][]): string[] {
 		for (const andGroup of orGroup) {
 			for (const cond of andGroup) {
 				if (typeof cond === 'string') {
-					const t = cond.startsWith('!') ? cond.substring(1).trim() : cond.trim();
+					const t = cond.startsWith('!') ? cond.substring(1).trim().toLowerCase() : cond.trim();
 					if (t.length > 0) terms.push(t);
 				}
 			}
@@ -161,12 +200,30 @@ function extractTerms(groups: any[][][]): string[] {
 	return [...new Set(terms)];
 }
 
+// Fuse search is ~100ms/term on large arrays; cache per term so retyping a long OR query only searches new terms
+let termMatchCache = new Map<string, Set<string>>();
+let termMatchCacheRef: any[] | null = null;
+
 // Pre-compute which items match each term using full-array Fuse
 function buildFuzzyMatchSets<T extends { id: string }>(terms: string[], arr: T[]): Map<string, Set<string>> {
+	if (termMatchCacheRef !== arr) {
+		termMatchCache = new Map();
+		termMatchCacheRef = arr;
+	}
 	const fuse = getFuse(arr);
 	const map = new Map<string, Set<string>>();
 	for (const term of terms) {
-		const ids = new Set(fuse.search(term).map(r => r.item.id));
+		let ids = termMatchCache.get(term);
+		if (!ids) {
+			// Fuse bitap cost explodes past its 32-char pattern limit (page hang); long terms are pasted ids anyway
+			if (term.length > 32) {
+				const lowerTerm = term.toLowerCase();
+				ids = new Set(arr.filter(item => getCachedJson(item).includes(lowerTerm)).map(item => item.id));
+			} else {
+				ids = new Set(fuse.search(term).map(r => r.item.id));
+			}
+			termMatchCache.set(term, ids);
+		}
 		map.set(term, ids);
 	}
 	return map;
@@ -280,6 +337,23 @@ if (typeof process !== 'undefined' && process.argv[1]?.endsWith('search.ts')) {
     assert(prefix + 'ref: multi-group', 'hello && test, no || tags.len == 2 && no, yes.len != 2',
 			doSearch('hello && test, no || tags.len == 2 && no, yes.len != 2', refItems2, fuzzy).map(i => i.id),
 			['a', 'b', 'c']);
+
+    assert(prefix + 'trailing ||', 'internal ||', doSearch('internal ||', items, fuzzy).map(i => i.id), ['4']);
+    assert(prefix + 'trailing &&', 'internal &&', doSearch('internal &&', items, fuzzy).map(i => i.id), ['4']);
+    assert(prefix + 'len != 0', 'tags.len != 0', doSearch('tags.len != 0', items, fuzzy).map(i => i.id), ['1', '2', '4']);
+    assert(prefix + 'NOT uppercase', '!PROD', doSearch('!PROD', items, fuzzy).map(i => i.id), ['2', '4']);
+
+    const longItems = [{ id: 'x', name: 'lego.supplynetworkplanning.routing-routing' }, { id: 'y', name: 'lego.supplynetworkplanning.routing-other' }];
+    assert(prefix + 'long term exact', 'lego.supplynetworkplanning.routing-routing',
+			doSearch('lego.supplynetworkplanning.routing-routing', longItems, fuzzy).map(i => i.id), ['x']);
+
+    assert(prefix + 'field ==', 'name == API', doSearch('name == API', items, fuzzy).map(i => i.id), ['1', '2']);
+    assert(prefix + 'field !=', 'name != api', doSearch('name != api', items, fuzzy).map(i => i.id), ['3', '4']);
+    assert(prefix + 'field bool', 'enabled == false', doSearch('enabled == false', items, fuzzy).map(i => i.id), ['2']);
+    assert(prefix + 'field array', 'tags == v3', doSearch('tags == v3', items, fuzzy).map(i => i.id), ['4']);
+    const nestedItems = [{ id: 'n', service: { id: 'abc' }, port: 443 }, { id: 'm', service: { id: 'xyz' }, port: 80 }];
+    assert(prefix + 'field nested', 'service.id == ab', doSearch('service.id == ab', nestedItems, fuzzy).map(i => i.id), ['n']);
+    assert(prefix + 'field number', 'port == 80', doSearch('port == 80', nestedItems, fuzzy).map(i => i.id), ['m']);
 	}
 
 	// doFuzzySearch (exported, uses Fuse directly without DSL)

@@ -1,11 +1,13 @@
 <script lang="ts">
+	import { replaceState } from '$app/navigation';
+
 	export let id: string;
 	export let level: 'h2' | 'h3' = 'h3';
 
 	function copyAnchorLink() {
 		const url = new URL(window.location.href);
 		url.hash = id;
-		history.replaceState(null, '', url.toString());
+		replaceState(url, {});
 		navigator.clipboard.writeText(url.toString());
 	}
 </script>

@@ -13,6 +13,18 @@
 	export let type = 'error';
 	export let dismissible = true;
 	export let timeout = 3500;
+	export let progressValue: number | undefined = undefined;
+
+	// fixed width + single line so changing messages don't resize the toast
+	let widthClass = '';
+	let textClass = '';
+	$: if (progressValue !== undefined) {
+		widthClass = 'w-[28rem]';
+		textClass = 'truncate';
+	} else {
+		widthClass = '';
+		textClass = '';
+	}
 
 	let progress = 100;
 	let intervalId: ReturnType<typeof setInterval>;
@@ -33,7 +45,7 @@
 </script>
 
 <article
-	class="relative overflow-hidden glass max-w-[28rem] flex items-center gap-2.5 my-1.5 pl-4 pr-2 py-3 rounded-xl shadow-lg"
+	class="relative overflow-hidden glass max-w-[28rem] {widthClass} flex items-center gap-2.5 my-1.5 pl-4 pr-2 py-3 rounded-xl shadow-lg"
 	role="alert"
 	in:fly={{ x: 80, duration: 200, delay: 50 }}
 	out:fly={{ x: 80, duration: 150 }}
@@ -48,8 +60,13 @@
 		{/if}
 	</div>
 
-	<div class="flex-1 text-sm leading-snug">
-		<slot />
+	<div class="flex-1 min-w-0 text-sm leading-snug">
+		<div class={textClass}><slot /></div>
+		{#if progressValue !== undefined}
+			<div class="mt-2 h-1.5 w-full rounded-full bg-[var(--text-tertiary)]/30 overflow-hidden">
+				<div class="h-full bg-[var(--accent)] transition-all duration-150" style="width: {progressValue}%"></div>
+			</div>
+		{/if}
 	</div>
 
 	{#if dismissible}
