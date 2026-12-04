@@ -6,7 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { apiService, clearCache } from '$lib/requests';
 	import { onMount, tick } from 'svelte';
-	import { addToast, confirmToast, errorToast, infoToast } from '$lib/toastStore';
+	import { addToast, confirmToast, dismissToast, errorToast, infoToast, updateToast } from '$lib/toastStore';
 	import { FloppyDiskAltOutline, LinkOutline, PaletteOutline } from 'flowbite-svelte-icons';
 	import { base } from '$app/paths';
 	import { delay, getPluginPriorityMap } from '$lib/util';
@@ -129,18 +129,26 @@
 		}
 	}
 
-	let createProgress: { done: number; total: number } | undefined;
+	let createProgress: { done: number; total: number; toastId: number | undefined } | undefined;
 
-	function stepProgress() {
-		if (createProgress) {
-			createProgress = { done: createProgress.done + 1, total: createProgress.total };
+	function stepProgress(label: string) {
+		if (!createProgress) {
+			return;
+		}
+		const done = createProgress.done + 1;
+		createProgress = { ...createProgress, done };
+		if (createProgress.toastId !== undefined) {
+			updateToast(createProgress.toastId, {
+				message: `${done}/${createProgress.total} creating ${label}`,
+				progress: ((done - 1) / createProgress.total) * 100
+			});
 		}
 	}
 
-	async function createOrToast(type: string, data: any, prefix: string) {
+	async function createOrToast(type: string, data: any, prefix: string, parentLabel: string) {
 		delete data.enabledWritable;
+		stepProgress(`${type.slice(0, -1)} ${data.name ?? ''} on ${parentLabel}`);
 		const res = await (await apiService()).createRecord(type, data, prefix);
-		stepProgress();
 		if (!res.ok) {
 			addToast({
 				message: (`Failed to create ${type} under ${prefix} (HTTP ${res.code}): ` +
@@ -153,9 +161,9 @@
 	}
 
 	// Kong sets the parent reference from the nested path, so copied service/route ids are replaced
-	async function createServiceSubEntities(serviceId: string, plugins: any[], routes: any[]) {
+	async function createServiceSubEntities(serviceId: string, serviceName: string, plugins: any[], routes: any[]) {
 		for (const plugin of plugins) {
-			const res = await createOrToast('plugins', plugin, `/services/${serviceId}`);
+			const res = await createOrToast('plugins', plugin, `/services/${serviceId}`, `service ${serviceName}`);
 			if (!res.ok) {
 				return false;
 			}
@@ -163,12 +171,12 @@
 		for (const route of routes) {
 			const routePlugins = route.plugins ?? [];
 			delete route.plugins;
-			const res = await createOrToast('routes', route, `/services/${serviceId}`);
+			const res = await createOrToast('routes', route, `/services/${serviceId}`, `service ${serviceName}`);
 			if (!res.ok || !res.data?.id) {
 				return false;
 			}
 			for (const plugin of routePlugins) {
-				const pluginRes = await createOrToast('plugins', plugin, `/routes/${res.data.id}`);
+				const pluginRes = await createOrToast('plugins', plugin, `/routes/${res.data.id}`, `route ${route.name ?? res.data.id}`);
 				if (!pluginRes.ok) {
 					return false;
 				}
@@ -200,7 +208,11 @@
 					}
 				}
 			}
-			createProgress = { done: 0, total };
+			createProgress = {
+				done: 0,
+				total,
+				toastId: addToast({ message: `0/${total} creating`, type: 'info', dismissible: false, timeout: 0, progress: 0 })
+			};
 			for (const element of data) {
 				let plugins: any[] = [];
 				let routes: any[] = [];
@@ -210,6 +222,7 @@
 					delete element.plugins;
 					delete element.routes;
 				}
+				stepProgress(`${entity?.name.slice(0, -1)} ${element.name ?? ''}`);
 				if (postPath) {
 					res = await (
 						await apiService()
@@ -217,7 +230,6 @@
 				} else {
 					res = await (await apiService()).createRecord(entity?.name ?? '', element);
 				}
-				stepProgress();
 				if (!res.ok) {
 					addToast({
 						message: (`Failed to create ${entity?.name} (HTTP ${res.code}): ` +
@@ -228,7 +240,7 @@
 					return;
 				}
 				if (res.data?.id) {
-					const subEntitiesOk = await createServiceSubEntities(res.data.id, plugins, routes);
+					const subEntitiesOk = await createServiceSubEntities(res.data.id, element.name ?? res.data.id, plugins, routes);
 					if (!subEntitiesOk) {
 						return;
 					}
@@ -251,6 +263,9 @@
 			const err = error.response.data as any as Error;
 			addToast({ message: err.message });
 		} finally {
+			if (createProgress?.toastId !== undefined) {
+				dismissToast(createProgress.toastId);
+			}
 			createProgress = undefined;
 		}
 	}
@@ -402,17 +417,6 @@
 				<FloppyDiskAltOutline size="sm" />
 				Save {isArray ? entity?.name : entity?.name.substr(0, entity.name.length - 1)}
 			</button>
-			{#if createProgress}
-				<span class="self-center text-xs tabular-nums text-[var(--text-secondary)]">
-					{createProgress.done}/{createProgress.total}
-				</span>
-				<div class="self-center h-1.5 w-20 rounded-full bg-[var(--text-tertiary)]/30 overflow-hidden">
-					<div
-						class="h-full bg-[var(--accent)] transition-all duration-150"
-						style="width: {(createProgress.done / createProgress.total) * 100}%"
-					></div>
-				</div>
-			{/if}
 			<button class="btn-accent" on:click={() => format(true)}>
 				<PaletteOutline size="sm" />Format
 			</button>

@@ -47,6 +47,18 @@ export const addToast = (toast: IToast) => {
 
 	// If toast is dismissible, dismiss it after "timeout" amount of time.
 	if (finalToast.timeout) setTimeout(() => dismissToast(id), finalToast.timeout);
+	return id;
+};
+
+export const updateToast = (id: number, patch: Partial<IToast>) => {
+	toasts.update((all) =>
+		all.map((toast) => {
+			if (toast.id === id) {
+				return { ...toast, ...patch };
+			}
+			return toast;
+		})
+	);
 };
 
 export const dismissToast = (id: number) => {

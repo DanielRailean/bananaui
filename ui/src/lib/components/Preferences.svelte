@@ -106,7 +106,7 @@
 		version: 6.0,
 		loadParentInfo: false,
 		loadUpstreamTargets: false,
-		copyServiceSubEntities: true,
+		copyServiceSubEntities: false,
 		stripFieldsOnCleanCopy: ["created_at", "updated_at", "id", "service", "route", "consumer", "protocols", "enabled", "instance_name"],
 		paginationSizeUi: 20,
 		paginationSizeApi: 1000,
