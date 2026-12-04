@@ -235,7 +235,7 @@
 	// targets are attached to each upstream so copy/copy all include them
 	let targetsProgress: { done: number; total: number } | undefined;
 	async function loadUpstreamTargets(upstreams: any[]) {
-		infoToast(`Loading targets for ${upstreams.length} upstreams`);
+		infoToast(`Loading targets for ${upstreams.length} upstream(s)`);
 		targetsProgress = { done: 0, total: upstreams.length };
 		let failed = 0;
 		for (const upstream of upstreams) {
@@ -289,9 +289,9 @@
 		}
 		const res = await (await apiService()).deleteRecord(type, id, pathPrefix);
 		if (!res.ok) {
-			errorToast(`Failed to delete ${type} ${id} (HTTP ${res.code}): ${res.err}`, true);
+			errorToast(`Failed to delete ${type} ${name} (HTTP ${res.code}): ${res.err}`, true);
 		} else {
-			confirmToast(`Deleted ${type} ${id}`, true);
+			confirmToast(`Deleted ${type} ${name}`, true);
 		}
 		dispatch('refresh');
 	}
@@ -422,12 +422,14 @@
 		const updateBody = JSON.parse(json);
 		const total = filteredData.length;
 		const restore: IBulkRestore = { type, created: new Date().toISOString(), before: [], after: [] };
+		let updated = 0;
 		for (let i = 0; i < total; i++) {
 			const element = filteredData[i];
 			const res = await (await apiService()).updateRecord(type, element.id, updateBody);
 			if (!res.ok) {
 				errorToast(`[${i + 1}/${total}] Failed to update ${element.name ?? element.id} (HTTP ${res.code}): ${res.err}`, true, false, 3500, { request: updateBody, response: res.errTyped ?? res.err });
 			} else {
+				updated++;
 				infoToast(`[${i + 1}/${total}] Updated ${element.name ?? element.id}`, true, { before: element, after: res.data });
 				// drop UI-only fields so the snapshot can be PUT back as-is
 				const { enabledWritable, targets, ...before } = element;
@@ -435,7 +437,7 @@
 				restore.after.push(res.data);
 			}
 		}
-		infoToast(`Bulk update complete: ${total} ${type}`, true);
+		infoToast(`Bulk update complete: ${updated}/${total} ${type} updated`, true);
 		if (restore.before.length > 0) downloadRestoreFile(restore);
 		clearCache(type);
 		dispatch('refresh');
@@ -469,6 +471,7 @@
 		}
 		const api = await apiService();
 		const total = restore.before.length;
+		let restored = 0;
 		for (let i = 0; i < total; i++) {
 			const before = restore.before[i];
 			const after = restore.after[i];
@@ -488,10 +491,11 @@
 			if (!res.ok) {
 				errorToast(`${label}: failed to restore (HTTP ${res.code}): ${res.err}`, true, false, 3500, { request: body, response: res.errTyped ?? res.err });
 			} else {
+				restored++;
 				infoToast(`${label}: restored`, true, { before: current.data, after: res.data });
 			}
 		}
-		infoToast(`Restore complete: ${total} ${type}`, true);
+		infoToast(`Restore complete: ${restored}/${total} ${type} restored`, true);
 		clearCache(type);
 		dispatch('refresh');
 	}
@@ -682,7 +686,7 @@
 							if (!conf2) {
 								return;
 							}
-							let anyDeleted = false;
+							let deleted = 0;
 							for (const entity of filteredData) {
 								if (confirmEach) {
 										const confirmEntity = await confirm({
@@ -701,7 +705,7 @@
 								}
 								const res = await (await apiService()).deleteRecord(type, entity.id);
 								if (res.ok) {
-									anyDeleted = true;
+									deleted++;
 									infoToast(
 										`Deleted ${type} ${entity.name ?? entity.id} (${
 											filteredData.length - filteredData.indexOf(entity) - 1
@@ -714,8 +718,8 @@
 									break;
 								}
 							}
-							if (anyDeleted) {
-								infoToast('Bulk delete complete; refreshing the list', true);
+							if (deleted > 0) {
+								infoToast(`Bulk delete finished: ${deleted}/${filteredData.length} ${type} deleted`, true);
 								dispatch('refresh');
 							}
 						}}

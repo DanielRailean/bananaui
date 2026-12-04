@@ -263,7 +263,7 @@
 			}
 		} catch (error: any) {
 			const err = error.response.data as any as Error;
-			addToast({ message: err.message, record: true });
+			addToast({ message: `Failed to create ${entity?.name}: ${err.message}`, record: true });
 		} finally {
 			if (createProgress?.toastId !== undefined) {
 				dismissToast(createProgress.toastId);
@@ -407,7 +407,7 @@
 			res[key] = getDefault(schemaKey.values);
 			return res;
 		}
-		infoToast(`No default value for ${JSON.stringify(schemaKey)}`);
+		infoToast(`No default value for type ${schemaKey.type}`);
 		return '';
 	}
 </script>
