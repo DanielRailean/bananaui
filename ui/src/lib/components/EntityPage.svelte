@@ -46,6 +46,12 @@
 		}
 		return obj;
 	}
+	function copyNote() {
+		if (entityType === 'services' && get(preferences.copyServiceSubEntities)) {
+			return ' with plugins and routes';
+		}
+		return '';
+	}
 	let pathPrefix: string = '';
 
 	let currentEntity: IKongEntity | undefined;
@@ -417,7 +423,7 @@
 					class="btn-ghost"
 					title={stateJson}
 					on:click={async () => {
-						writeToClipboard(JSON.stringify(await copyObject(), undefined, 2));
+						writeToClipboard(JSON.stringify(await copyObject(), undefined, 2), copyNote());
 					}}
 				>
 					<FileCopyOutline size="sm" />JSON
@@ -426,7 +432,7 @@
 					class="btn-ghost"
 					title={stateJson}
 					on:click={async () => {
-						writeToClipboard(dump(await copyObject(), yamlDumpOptions));
+						writeToClipboard(dump(await copyObject(), yamlDumpOptions), copyNote());
 					}}
 				>
 					<FileCopyAltOutline size="sm" />YAML
@@ -444,7 +450,7 @@
 								item[field] = undefined;
 							}
 						}
-						writeToClipboard(dump(obj, yamlDumpOptions));
+						writeToClipboard(dump(obj, yamlDumpOptions), copyNote());
 					}}
 				>
 					<FileCopyAltOutline size="sm" />YAML clean

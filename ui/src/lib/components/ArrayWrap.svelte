@@ -94,7 +94,9 @@
 	}
 
 	async function copyYamlOrJson(format: 'yaml' | 'json', data: any) {
+		let subEntitiesNote = '';
 		if (type === 'services' && get(preferences.copyServiceSubEntities)) {
+			subEntitiesNote = ' with plugins and routes';
 			if (Array.isArray(data)) {
 				const services = [];
 				for (const service of data) {
@@ -112,10 +114,10 @@
 			data.enabledWritable = undefined;
 		}
 		if (format == 'yaml') {
-			writeToClipboard(dump(data, yamlDumpOptions), ' YAML');
+			writeToClipboard(dump(data, yamlDumpOptions), ' YAML' + subEntitiesNote);
 		}
 		if (format == 'json') {
-			copy(data);
+			copy(data, subEntitiesNote);
 		}
 	}
 
@@ -151,7 +153,7 @@
 
 	calculatePagination();
 
-	function copy(data: any) {
+	function copy(data: any, extraNotifyText = '') {
 		if (Array.isArray(data)) {
 			data.forEach((el) => (el.enabledWritable = undefined));
 		}
@@ -170,7 +172,7 @@
 				result = JSON.stringify(data[0], undefined, 2);
 			}
 		}
-		writeToClipboard(result, result.trimStart().match(/^[[{]/) ? ' JSON' : '');
+		writeToClipboard(result, (result.trimStart().match(/^[[{]/) ? ' JSON' : '') + extraNotifyText);
 	}
 	let sortByField = entity?.sortBy ?? 'updated_at';
 	let sortAscending = writable(entity?.sortAscending ?? false);
