@@ -2,7 +2,7 @@
 	import Link from './Link.svelte';
 	import { capitalizeFirstLetter, debouncedCall, delay, getParentInfo, parentInfoCache, withServiceSubEntities, writeToClipboard } from '$lib/util';
 	import GrandParentRef from './GrandParentRef.svelte';
-	import { goto } from '$app/navigation';
+	import { goto, pushState } from '$app/navigation';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { DateTime } from 'luxon';
 	import {
@@ -146,7 +146,7 @@
 			}
 		}
 
-		history.pushState(null, '', url);
+		pushState(url, {});
 	}, 550);
 
 	calculatePagination();

@@ -5,7 +5,7 @@
 	import { afterUpdate, onMount, tick } from 'svelte';
 	import TreeWrapper from './treeWrapper.svelte';
 	import { apiService, clearCache } from '$lib/requests';
-	import { goto } from '$app/navigation';
+	import { goto, pushState } from '$app/navigation';
 	import { page, navigating, updated } from '$app/stores';
 	import { delay, capitalizeFirstLetter, getPluginPriorityMap, getPlugins, withServiceSubEntities, writeToClipboard } from '$lib/util';
 	import { addToast, confirmToast, errorToast, infoToast } from '$lib/toastStore';
@@ -120,7 +120,7 @@
 		} else {
 			url.searchParams.delete('isEdited');
 		}
-		history.pushState(null, '', url);
+		pushState(url, {});
 		json = stateJson;
 		if (isEdited) {
 			triggerHighlight('flip edit');
